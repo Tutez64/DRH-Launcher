@@ -119,7 +119,25 @@ pub(super) fn packed_files(dir: &Path) -> Result<Vec<String>, String> {
     Ok(files)
 }
 
-/// Sorted entries and fixed times, so the same sources give the same zip.
+/// Whether a packed file is text, whose line ends the zip holds as LF:
+/// everything but what `Resources/` holds.
+pub(super) fn text_file(name: &str) -> bool {
+    !name.starts_with("Resources/")
+}
+
+/// `bytes` with its Windows line ends (CRLF) as LF.
+pub(super) fn with_lf(bytes: &[u8]) -> Vec<u8> {
+    let mut out = Vec::with_capacity(bytes.len());
+    for (i, &byte) in bytes.iter().enumerate() {
+        if !(byte == b'\r' && bytes.get(i + 1) == Some(&b'\n')) {
+            out.push(byte);
+        }
+    }
+    out
+}
+
+/// Sorted entries, fixed times and LF line ends, so the same sources give the
+/// same zip, on Windows as on the release workflow's runner.
 fn write_zip(dir: &Path, zip: &Path) -> Result<(), String> {
     let files = packed_files(dir)?;
 
@@ -131,8 +149,11 @@ fn write_zip(dir: &Path, zip: &Path) -> Result<(), String> {
         .last_modified_time(DateTime::default())
         .unix_permissions(0o644);
     for name in &files {
-        let bytes =
+        let mut bytes =
             fs::read(dir.join(name)).map_err(|error| format!("Could not read {name}: {error}"))?;
+        if text_file(name) {
+            bytes = with_lf(&bytes);
+        }
         writer
             .start_file(name.as_str(), options)
             .and_then(|()| writer.write_all(&bytes).map_err(Into::into))
@@ -181,6 +202,31 @@ mod tests {
         let path = dir.join(path);
         fs::create_dir_all(path.parent().unwrap()).unwrap();
         fs::write(path, text).unwrap();
+    }
+
+    #[test]
+    fn zips_text_with_lf_line_ends_and_resources_as_they_are() {
+        let dir = tempfile::tempdir().unwrap();
+        write(dir.path(), "mod.json", "{\r\n}\r\n");
+        write(dir.path(), "src/Main.hx", "a\r\nb\rc\n");
+        write(dir.path(), "Resources/Measure.ps1", "a\r\nb\r\n");
+        let out = tempfile::tempdir().unwrap();
+        let zip = out.path().join("mod.zip");
+        write_zip(dir.path(), &zip).unwrap();
+
+        let mut archive = zip::ZipArchive::new(File::open(&zip).unwrap()).unwrap();
+        let mut held = |name: &str| {
+            let mut text = String::new();
+            archive
+                .by_name(name)
+                .unwrap()
+                .read_to_string(&mut text)
+                .unwrap();
+            text
+        };
+        assert_eq!(held("mod.json"), "{\n}\n");
+        assert_eq!(held("src/Main.hx"), "a\nb\rc\n");
+        assert_eq!(held("Resources/Measure.ps1"), "a\r\nb\r\n");
     }
 
     #[test]

@@ -13,7 +13,7 @@ use super::index::{Entry, http_client};
 use super::index_ci::{EntryReport, differences};
 use super::install::download_and_extract;
 use super::manifest::reserved_device_name;
-use super::pack::{FILES, FOLDERS, entry_for, packed_files};
+use super::pack::{FILES, FOLDERS, entry_for, packed_files, text_file, with_lf};
 use crate::archive::extract_zip;
 use crate::error_chain::with_sources;
 
@@ -38,6 +38,12 @@ pub fn check_zip(entry: &Entry, folder: &Path, indexed: &[Entry], report: &mut E
                     .into_iter()
                     .map(|problem| format!("zip: {problem}")),
             );
+            match crlf_problem(folder, &held) {
+                Ok(problem) => report
+                    .problems
+                    .extend(problem.map(|problem| format!("zip: {problem}"))),
+                Err(problem) => report.problems.push(problem),
+            }
         }
         Err(problem) => report.problems.push(problem),
     }
@@ -244,15 +250,30 @@ fn files_under(base: &Path, dir: &Path, files: &mut Vec<String>) -> Result<(), S
 }
 
 fn normalized(path: &Path) -> Result<Vec<u8>, String> {
-    let bytes =
-        fs::read(path).map_err(|error| format!("Could not read {}: {error}", path.display()))?;
-    let mut out = Vec::with_capacity(bytes.len());
-    for (i, &byte) in bytes.iter().enumerate() {
-        if !(byte == b'\r' && bytes.get(i + 1) == Some(&b'\n')) {
-            out.push(byte);
+    fs::read(path)
+        .map(|bytes| with_lf(&bytes))
+        .map_err(|error| format!("Could not read {}: {error}", path.display()))
+}
+
+/// The text files among `paths`, in `folder`, that hold Windows line ends.
+/// `--pack-mod` writes LF, so that a version's diff shows what changed and
+/// not every line of a file whose line ends did.
+fn crlf_problem(folder: &Path, paths: &[String]) -> Result<Option<String>, String> {
+    let mut found = Vec::new();
+    for path in paths.iter().filter(|path| text_file(path)) {
+        let file = folder.join(path);
+        let bytes = fs::read(&file)
+            .map_err(|error| format!("Could not read {}: {error}", file.display()))?;
+        if bytes.windows(2).any(|pair| pair == b"\r\n") {
+            found.push(path.clone());
         }
     }
-    Ok(out)
+    Ok((!found.is_empty()).then(|| {
+        format!(
+            "Windows line ends (CRLF) in {}: --pack-mod writes them as LF",
+            named(&found)
+        )
+    }))
 }
 
 #[cfg(test)]
@@ -383,6 +404,35 @@ mod tests {
                 "src/aux.hx: Windows cannot write this name as it is (no control character, none of < > : \" \\ | ? *, no final dot or space, no device name)",
                 "src/Main.hx and src/main.hx are one file where case does not count",
             ]
+        );
+    }
+
+    #[test]
+    fn a_zip_holds_its_text_with_lf_line_ends() {
+        let zip = tempfile::tempdir().unwrap();
+        write(zip.path(), "mod.json", "{\n}\n");
+        write(zip.path(), "README.md", "a\r\nb\r\n");
+        write(zip.path(), "src/Main.hx", "a\r\nb\n");
+        write(zip.path(), "src/ui/Panel.hx", "a\rb\n");
+        write(zip.path(), "Resources/Measure.ps1", "a\r\nb\r\n");
+        let paths =
+            |names: &[&str]| -> Vec<String> { names.iter().map(|name| name.to_string()).collect() };
+        let held = paths(&[
+            "README.md",
+            "Resources/Measure.ps1",
+            "mod.json",
+            "src/Main.hx",
+            "src/ui/Panel.hx",
+        ]);
+        assert_eq!(
+            crlf_problem(zip.path(), &held).unwrap().as_deref(),
+            Some(
+                "Windows line ends (CRLF) in README.md, src/Main.hx: --pack-mod writes them as LF"
+            )
+        );
+        assert_eq!(
+            crlf_problem(zip.path(), &paths(&["Resources/Measure.ps1", "mod.json"])).unwrap(),
+            None
         );
     }
 
