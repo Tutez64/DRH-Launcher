@@ -10,6 +10,7 @@ pub mod library;
 pub mod manifest;
 pub mod new;
 pub mod pack;
+pub mod reach;
 pub mod readme;
 pub mod release_zip;
 pub mod repository;

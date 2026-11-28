@@ -14,6 +14,7 @@ use super::index_ci::{EntryReport, differences};
 use super::install::download_and_extract;
 use super::manifest::reserved_device_name;
 use super::pack::{FILES, FOLDERS, entry_for, packed_files, text_file, with_lf};
+use super::reach;
 use crate::archive::extract_zip;
 use crate::error_chain::with_sources;
 
@@ -22,8 +23,16 @@ const NAMED_PATHS: usize = 5;
 
 /// Downloads the release's zip of `entry`, extracts it into `folder`, and
 /// adds to `report` what it finds. `indexed`: the index it would join, where
-/// the other mods its code names should be.
-pub fn check_zip(entry: &Entry, folder: &Path, indexed: &[Entry], report: &mut EntryReport) {
+/// the other mods its code names should be. `previous`: the folder the last
+/// indexed version was extracted into, to say what this one names that it
+/// did not.
+pub fn check_zip(
+    entry: &Entry,
+    folder: &Path,
+    indexed: &[Entry],
+    previous: Option<&Path>,
+    report: &mut EntryReport,
+) {
     let _ = fs::remove_dir_all(folder);
     if let Err(problem) = download_and_extract(entry, folder) {
         report.problems.push(problem);
@@ -52,6 +61,10 @@ pub fn check_zip(entry: &Entry, folder: &Path, indexed: &[Entry], report: &mut E
             let expected = entry_for(&checked, &entry.source, entry.size, entry.sha256.clone());
             report.problems.extend(differences(&expected, entry));
             report.notes.extend(checked.notes);
+            let previous = previous.map(reach::of_dir);
+            report
+                .notes
+                .extend(reach::notes(&checked.reach, previous.as_deref()));
             for other in &checked.named_mods {
                 if !indexed.iter().any(|indexed| &indexed.id == other) {
                     report.notes.push(format!(

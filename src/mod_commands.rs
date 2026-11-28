@@ -9,6 +9,7 @@ use crate::mods::check::check_mod;
 use crate::mods::index_ci::{build_index, check_entry};
 use crate::mods::new::new_mod;
 use crate::mods::pack::pack_mod;
+use crate::mods::reach;
 use crate::mods::run::run_mod;
 use crate::mods::submit::submit_mod;
 
@@ -111,7 +112,11 @@ fn run(command: Command) -> Result<(), String> {
         Command::Check(dir) => match check_mod(&dir) {
             Ok(checked) => {
                 let manifest = &checked.manifest;
-                for note in &checked.notes {
+                for note in checked
+                    .notes
+                    .iter()
+                    .chain(&reach::notes(&checked.reach, None))
+                {
                     println!("note: {note}");
                 }
                 println!("{} {}: ok", manifest.id, manifest.version);

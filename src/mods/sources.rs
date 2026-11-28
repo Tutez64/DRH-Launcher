@@ -5,6 +5,7 @@
 use std::collections::BTreeMap;
 
 use super::manifest::{API_ID, Manifest, valid_id};
+use super::reach::{self, Reach};
 
 const INTERNAL: &str = "mods.api._internal";
 
@@ -14,6 +15,8 @@ pub struct Scan {
     pub notes: Vec<String>,
     /// The other mods the code names that `dependencies` does not list.
     pub named_mods: Vec<String>,
+    /// What the code names beyond the game ([`reach`]), for notes of its own.
+    pub reach: Vec<Reach>,
 }
 
 /// `files`: each `.hx` under `src/`, as shown (`src/Main.hx`) and its text.
@@ -92,19 +95,21 @@ pub fn scan(files: &[(String, String)], manifest: &Manifest) -> Scan {
         }
     }
 
+    let read: Vec<(&str, &Lexed)> = lexed.iter().map(|(shown, lexed)| (*shown, lexed)).collect();
+    scan.reach = reach::find(&read);
     scan
 }
 
 /// A source whose comments, and the contents of its strings and regular
 /// expressions, are blanked, so that what is searched in `code` is code;
 /// offsets and lines are the source's.
-struct Lexed {
-    code: Vec<u8>,
+pub(super) struct Lexed {
+    pub(super) code: Vec<u8>,
     /// Each string literal: the offset of its content, and its content.
-    strings: Vec<(usize, String)>,
+    pub(super) strings: Vec<(usize, String)>,
 }
 
-fn lex(source: &str) -> Lexed {
+pub(super) fn lex(source: &str) -> Lexed {
     let bytes = source.as_bytes();
     let mut code = bytes.to_vec();
     let mut strings = Vec::new();
@@ -172,15 +177,15 @@ fn closing(bytes: &[u8], from: usize, quote: u8, one_line: bool) -> usize {
     bytes.len()
 }
 
-fn line_of(code: &[u8], offset: usize) -> usize {
+pub(super) fn line_of(code: &[u8], offset: usize) -> usize {
     code[..offset].iter().filter(|&&byte| byte == b'\n').count() + 1
 }
 
-fn is_ident(byte: u8) -> bool {
+pub(super) fn is_ident(byte: u8) -> bool {
     byte.is_ascii_alphanumeric() || byte == b'_'
 }
 
-fn find_all<'a>(code: &'a [u8], needle: &'a [u8]) -> impl Iterator<Item = usize> + 'a {
+pub(super) fn find_all<'a>(code: &'a [u8], needle: &'a [u8]) -> impl Iterator<Item = usize> + 'a {
     code.windows(needle.len())
         .enumerate()
         .filter(move |(_, window)| *window == needle)
@@ -188,7 +193,7 @@ fn find_all<'a>(code: &'a [u8], needle: &'a [u8]) -> impl Iterator<Item = usize>
 }
 
 /// Where `word` stands alone, not inside a longer name.
-fn find_word<'a>(code: &'a [u8], word: &'a str) -> impl Iterator<Item = usize> + 'a {
+pub(super) fn find_word<'a>(code: &'a [u8], word: &'a str) -> impl Iterator<Item = usize> + 'a {
     find_all(code, word.as_bytes()).filter(move |&at| {
         let before = at.checked_sub(1).map(|i| code[i]);
         let after = code.get(at + word.len()).copied();
@@ -196,7 +201,7 @@ fn find_word<'a>(code: &'a [u8], word: &'a str) -> impl Iterator<Item = usize> +
     })
 }
 
-fn skip_space(code: &[u8], mut i: usize) -> usize {
+pub(super) fn skip_space(code: &[u8], mut i: usize) -> usize {
     while code.get(i).is_some_and(|byte| byte.is_ascii_whitespace()) {
         i += 1;
     }

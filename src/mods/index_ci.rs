@@ -76,18 +76,25 @@ pub fn check_entry(entry_path: &Path, base: &Path, work: &Path, takeover: bool) 
     let previous = check_against_index(&entry, &indexed, takeover, &mut report);
     check_drh_online(&entry, &mut report);
 
-    check_zip(&entry, &work.join("new"), &indexed, &mut report);
-
-    if let Some(previous) = previous {
-        let folder = work.join("previous");
-        let _ = fs::remove_dir_all(&folder);
-        if let Err(problem) = download_and_extract(previous, &folder) {
-            report.notes.push(format!(
-                "no diff: the indexed {} {} could not be read: {problem}",
-                previous.id, previous.version
-            ));
-        }
-    }
+    let folder = work.join("previous");
+    let _ = fs::remove_dir_all(&folder);
+    let previous = previous.filter(|previous| {
+        download_and_extract(previous, &folder)
+            .map_err(|problem| {
+                report.notes.push(format!(
+                    "no diff: the indexed {} {} could not be read: {problem}",
+                    previous.id, previous.version
+                ));
+            })
+            .is_ok()
+    });
+    check_zip(
+        &entry,
+        &work.join("new"),
+        &indexed,
+        previous.map(|_| folder.as_path()),
+        &mut report,
+    );
     report
 }
 

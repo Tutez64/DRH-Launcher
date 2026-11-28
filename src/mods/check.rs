@@ -5,8 +5,10 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use super::manifest::{Manifest, id_from_name};
+use super::reach::Reach;
 use super::readme;
-use super::sources;
+use super::release_zip::named;
+use super::sources::{self, Scan};
 
 /// Values `DRH-Mods-Template` ships with, which a mod must replace.
 const TEMPLATE_ID: &str = "my_mod";
@@ -23,6 +25,9 @@ pub struct CheckedMod {
     pub notes: Vec<String>,
     /// The other mods its code names that `dependencies` does not list.
     pub named_mods: Vec<String>,
+    /// What its code names beyond the game: [`reach::notes`] says it, alone
+    /// or against what another version named.
+    pub reach: Vec<Reach>,
 }
 
 pub fn check_mod(dir: &Path) -> Result<CheckedMod, Vec<String>> {
@@ -76,9 +81,13 @@ pub fn check_mod(dir: &Path) -> Result<CheckedMod, Vec<String>> {
 
     let mut code_notes = Vec::new();
     let mut named_mods = Vec::new();
+    let mut reach = Vec::new();
     if let Some(manifest) = &manifest {
-        named_mods = check_sources(dir, manifest, &mut problems, &mut code_notes);
+        let scan = check_sources(dir, manifest, &mut problems, &mut code_notes);
+        named_mods = scan.named_mods;
+        reach = scan.reach;
     }
+    code_notes.extend(resource_note(dir));
 
     match manifest {
         Some(manifest) if problems.is_empty() => {
@@ -88,6 +97,7 @@ pub fn check_mod(dir: &Path) -> Result<CheckedMod, Vec<String>> {
                 shown_readme,
                 notes,
                 named_mods,
+                reach,
             })
         }
         _ => Err(problems),
@@ -125,14 +135,13 @@ fn check_template_values(text: &str, problems: &mut Vec<String>) {
 /// Every file under `src/` is a `.hx` that declares the package of its
 /// folder and holds no character a reviewer cannot read, there is no
 /// `import.hx`, and the entry's module exists; then what the code says
-/// ([`sources::scan`]). Returns the other mods it names outside
-/// `dependencies`.
+/// ([`sources::scan`]), whose problems and notes are added to these.
 fn check_sources(
     dir: &Path,
     manifest: &Manifest,
     problems: &mut Vec<String>,
     notes: &mut Vec<String>,
-) -> Vec<String> {
+) -> Scan {
     let src = dir.join("src");
     let entry = src.join(format!("{}.hx", manifest.entry));
     if !entry.is_file() {
@@ -144,7 +153,7 @@ fn check_sources(
     let mut files = Vec::new();
     if let Err(error) = collect_files(&src, &mut files) {
         problems.push(format!("src: cannot be read: {error}"));
-        return Vec::new();
+        return Scan::default();
     }
     let mut read = Vec::new();
     for file in files {
@@ -202,10 +211,74 @@ fn check_sources(
             Err(error) => problems.push(format!("{shown}: cannot be read: {error}")),
         }
     }
-    let scan = sources::scan(&read, manifest);
-    problems.extend(scan.problems);
-    notes.extend(scan.notes);
-    scan.named_mods
+    let mut scan = sources::scan(&read, manifest);
+    problems.append(&mut scan.problems);
+    notes.append(&mut scan.notes);
+    scan
+}
+
+/// What a system runs, by its name or by its first bytes whatever its name,
+/// and the archives, which hold files no diff shows.
+const RUN_BY_A_SYSTEM: [&str; 40] = [
+    "exe", "dll", "com", "scr", "msi", "bat", "cmd", "ps1", "psm1", "vbs", "vbe", "js", "jse",
+    "wsf", "wsh", "hta", "lnk", "reg", "sh", "bash", "zsh", "command", "so", "dylib", "ndll",
+    "appimage", "apk", "jar", "py", "pyw", "rb", "pl", "php", "lua", "hx", "cppia", "n", "hl",
+    "hxb", "app",
+];
+const ARCHIVES: [&str; 8] = ["zip", "7z", "rar", "gz", "tgz", "tar", "xz", "bz2"];
+
+/// The files under `Resources/` that are programs, scripts or archives: the
+/// game runs none, and a reviewer who reads the sources would not look there.
+fn resource_note(dir: &Path) -> Option<String> {
+    let resources = dir.join("Resources");
+    let mut files = Vec::new();
+    collect_files(&resources, &mut files).ok()?;
+    let found: Vec<String> = files
+        .iter()
+        .filter(|file| {
+            let extension = file
+                .extension()
+                .map(|extension| extension.to_string_lossy().to_lowercase())
+                .unwrap_or_default();
+            RUN_BY_A_SYSTEM.contains(&extension.as_str())
+                || ARCHIVES.contains(&extension.as_str())
+                || starts_as_a_program(file)
+        })
+        .map(|file| {
+            file.strip_prefix(dir)
+                .unwrap_or(file)
+                .to_string_lossy()
+                .replace('\\', "/")
+        })
+        .collect();
+    (!found.is_empty()).then(|| {
+        format!(
+            "Resources holds programs, scripts or archives, which the game does not run: {}",
+            named(&found)
+        )
+    })
+}
+
+/// Whether a file starts as a Windows, Linux or macOS program, a script with
+/// its interpreter, or a zip.
+fn starts_as_a_program(file: &Path) -> bool {
+    let mut start = [0u8; 4];
+    let read = fs::File::open(file)
+        .and_then(|mut file| std::io::Read::read(&mut file, &mut start))
+        .unwrap_or(0);
+    let start = &start[..read];
+    const STARTS: [&[u8]; 9] = [
+        b"MZ",
+        b"\x7fELF",
+        b"#!",
+        b"PK\x03\x04",
+        b"\xfe\xed\xfa\xce",
+        b"\xfe\xed\xfa\xcf",
+        b"\xce\xfa\xed\xfe",
+        b"\xcf\xfa\xed\xfe",
+        b"\xca\xfe\xba\xbe",
+    ];
+    STARTS.iter().any(|magic| start.starts_with(magic))
 }
 
 fn collect_files(dir: &Path, files: &mut Vec<PathBuf>) -> std::io::Result<()> {

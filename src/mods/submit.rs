@@ -95,7 +95,7 @@ fn check_release(entry: &Entry, index: &Path) -> Result<(), String> {
     check_drh_online(entry, &mut report);
     let folder =
         std::env::temp_dir().join(format!("drhl-submit-{}-{}-zip", entry.id, entry.version));
-    check_zip(entry, &folder, &indexed, &mut report);
+    check_zip(entry, &folder, &indexed, None, &mut report);
     let _ = fs::remove_dir_all(&folder);
     for note in &report.notes {
         println!("note: {note}");
