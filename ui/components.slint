@@ -713,27 +713,40 @@ export component GitHubButton inherits Rectangle {
     }
 }
 
+// A page of the sidebar. The selected one is marked by the sidebar's own
+// pill, which slides from one to the next, and not by a background here.
 export component NavButton inherits Rectangle {
     in property <string> text;
+    in property <image> icon;
     in property <bool> active;
     callback clicked();
 
     height: 42px;
     border-radius: 6px;
-    background: root.active ? Theme.surface-selected : touch.has-hover ? Theme.surface-hover : transparent;
-    border-width: root.active ? 1px : 0px;
-    border-color: Theme.border-accent;
+    background: !root.active && touch.has-hover ? Theme.surface-hover : transparent;
     animate background { duration: Theme.motion-fast; }
+
+    Image {
+        x: 14px;
+        y: (parent.height - self.height) / 2;
+        width: 18px;
+        height: 18px;
+        source: root.icon;
+        colorize: root.active ? Theme.accent-warm : touch.has-hover ? Theme.text-primary : Theme.text-muted;
+        animate colorize { duration: Theme.motion-fast; }
+    }
 
     Text {
         text: root.text;
-        color: root.active ? Theme.text-primary : Theme.text-muted;
+        color: root.active || touch.has-hover ? Theme.text-primary : Theme.text-muted;
         font-size: 14px;
         font-weight: root.active ? 700 : 600;
         horizontal-alignment: left;
         vertical-alignment: center;
-        x: 14px;
-        width: parent.width - 28px;
+        overflow: elide;
+        x: 42px;
+        width: parent.width - self.x - 10px;
+        animate color { duration: Theme.motion-fast; }
     }
 
     touch := TouchArea {

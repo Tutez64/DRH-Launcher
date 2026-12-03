@@ -893,18 +893,88 @@ export component AppWindow inherits Window {
             width: 188px;
             background: Theme.sidebar-background;
 
+            // Marks the selected page, and slides to the next one. Only a
+            // change of page is animated: resizing the window moves it with
+            // its button.
+            nav-pill := Rectangle {
+                x: 18px;
+                width: parent.width - 36px;
+                height: 42px;
+                border-radius: 6px;
+                border-width: 1px;
+                border-color: Theme.border-accent;
+                background: Theme.surface-selected;
+
+                Rectangle {
+                    x: 0px;
+                    y: 11px;
+                    width: 3px;
+                    height: parent.height - 22px;
+                    border-radius: 1.5px;
+                    background: Theme.accent-warm;
+                }
+
+                states [
+                    home when root.active-page == 0 : {
+                        y: nav-home.y;
+                        in {
+                            animate y { duration: Theme.motion-medium; easing: ease-out; }
+                        }
+                    }
+                    options when root.active-page == 1 : {
+                        y: nav-options.y;
+                        in {
+                            animate y { duration: Theme.motion-medium; easing: ease-out; }
+                        }
+                    }
+                    versions when root.active-page == 2 : {
+                        y: nav-versions.y;
+                        in {
+                            animate y { duration: Theme.motion-medium; easing: ease-out; }
+                        }
+                    }
+                    mods when root.active-page == 3 : {
+                        y: nav-mods.y;
+                        in {
+                            animate y { duration: Theme.motion-medium; easing: ease-out; }
+                        }
+                    }
+                    settings when root.active-page == 4 : {
+                        y: nav-settings.y;
+                        in {
+                            animate y { duration: Theme.motion-medium; easing: ease-out; }
+                        }
+                    }
+                ]
+            }
+
             VerticalLayout {
                 padding: 18px;
                 spacing: 10px;
 
+                // The game's name goes under the icon and the title: beside
+                // the icon it does not fit on one line.
                 VerticalLayout {
-                    spacing: 2px;
+                    spacing: 4px;
 
-                    Text {
-                        text: "DRH Launcher";
-                        color: Theme.text-title;
-                        font-size: 15px;
-                        font-weight: 800;
+                    HorizontalLayout {
+                        spacing: 8px;
+
+                        Image {
+                            width: 28px;
+                            height: 28px;
+                            source: @image-url("../assets/icons/app-icon-128.png");
+                            image-fit: contain;
+                        }
+
+                        Text {
+                            horizontal-stretch: 1;
+                            text: "DRH Launcher";
+                            color: Theme.text-title;
+                            font-size: 15px;
+                            font-weight: 800;
+                            vertical-alignment: center;
+                        }
                     }
 
                     Text {
@@ -920,8 +990,9 @@ export component AppWindow inherits Window {
                     height: 12px;
                 }
 
-                NavButton {
+                nav-home := NavButton {
                     text: "Home";
+                    icon: @image-url("icons/nav-home.svg");
                     active: root.active-page == 0;
                     clicked => {
                         root.help-menu-open = false;
@@ -929,8 +1000,9 @@ export component AppWindow inherits Window {
                     }
                 }
 
-                NavButton {
+                nav-options := NavButton {
                     text: "Options";
+                    icon: @image-url("icons/nav-options.svg");
                     active: root.active-page == 1;
                     clicked => {
                         root.help-menu-open = false;
@@ -938,8 +1010,9 @@ export component AppWindow inherits Window {
                     }
                 }
 
-                NavButton {
+                nav-mods := NavButton {
                     text: "Mods";
+                    icon: @image-url("icons/nav-mods.svg");
                     active: root.active-page == 3;
                     clicked => {
                         root.help-menu-open = false;
@@ -948,8 +1021,9 @@ export component AppWindow inherits Window {
                     }
                 }
 
-                NavButton {
+                nav-versions := NavButton {
                     text: "Versions";
+                    icon: @image-url("icons/nav-versions.svg");
                     active: root.active-page == 2;
                     clicked => {
                         root.help-menu-open = false;
@@ -962,8 +1036,9 @@ export component AppWindow inherits Window {
                     vertical-stretch: 1;
                 }
 
-                NavButton {
+                nav-settings := NavButton {
                     text: "Settings";
+                    icon: @image-url("icons/nav-settings.svg");
                     active: root.active-page == 4;
                     clicked => {
                         root.help-menu-open = false;
