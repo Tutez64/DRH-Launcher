@@ -78,7 +78,11 @@ export component ProgressBar inherits Rectangle {
         x: 0px;
         width: parent.width * min(root.progress, 1);
         background: Theme.progress-fill;
-        animate width { duration: 200ms; easing: ease-out; }
+        // A download says how far it is about once a frame
+        // (`DOWNLOAD_PROGRESS_INTERVAL`), when data came in: lasting longer
+        // than the gap between two, each move runs into the next, and the bar
+        // does not stop on a slow or uneven connection.
+        animate width { duration: 150ms; easing: linear; }
     }
 
     // Cut at the bar's ends by hand, for the bar not to need a clip of its

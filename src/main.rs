@@ -48,7 +48,7 @@ use std::sync::{
     atomic::{AtomicBool, Ordering},
 };
 use std::thread;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use archive::extract_to_staging;
 use config::{FrameRateMode, LaunchArgumentsMode, LauncherConfig};
@@ -2450,6 +2450,11 @@ fn repair_active_install(
     Ok(message)
 }
 
+/// How often a download tells Home how far it is: about once a frame, for
+/// the bytes of its message to run like a counter. `ProgressBar` takes
+/// longer to reach each value, so one move runs into the next.
+const DOWNLOAD_PROGRESS_INTERVAL: Duration = Duration::from_millis(16);
+
 fn download_release_with_progress(
     ui: &slint::Weak<AppWindow>,
     install_dir: &Path,
@@ -2457,7 +2462,7 @@ fn download_release_with_progress(
     app_shutting_down: &AtomicBool,
     release: &PlatformRelease,
 ) -> Result<VerifiedDownload, String> {
-    let mut last_percent = None::<u64>;
+    let mut last_reported = None::<Instant>;
     let mut last_logged_percent = None::<u64>;
     let mut reported_verification = false;
     download_and_verify_with_progress(
@@ -2465,17 +2470,19 @@ fn download_release_with_progress(
         install_dir,
         |progress| {
             let percent = progress_percent(&progress);
-            if percent != last_percent
-                || progress.downloaded == 0
-                || progress.downloaded == progress.total
+            // Told by the clock and not at each percent: a percent of a slow
+            // download is seconds apart, and the bar would move by steps, as
+            // would the bytes of the message.
+            if progress.downloaded == progress.total
+                || last_reported.is_none_or(|at| at.elapsed() >= DOWNLOAD_PROGRESS_INTERVAL)
             {
-                last_percent = percent;
+                last_reported = Some(Instant::now());
                 report_download_progress(
                     ui,
                     config,
                     app_shutting_down,
                     format_download_progress(&release.asset.name, &progress),
-                    percent.map(|percent| percent as f32 / 100.0),
+                    progress_fraction(&progress),
                 );
             }
             if should_log_download_progress(percent, last_logged_percent) {
@@ -3059,6 +3066,15 @@ fn progress_percent(progress: &DownloadProgress) -> Option<u64> {
     }
 
     Some(progress.downloaded.saturating_mul(100) / progress.total)
+}
+
+/// The share downloaded, from 0 to 1, when the server said the size.
+fn progress_fraction(progress: &DownloadProgress) -> Option<f32> {
+    if progress.total == 0 {
+        return None;
+    }
+
+    Some((progress.downloaded as f64 / progress.total as f64) as f32)
 }
 
 fn should_log_download_progress(percent: Option<u64>, last_logged_percent: Option<u64>) -> bool {
