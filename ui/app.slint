@@ -28,6 +28,7 @@ import {
     NumericTextField,
     PlayButton,
     PrimaryButton,
+    ProgressBar,
     SecondaryButton,
     SegmentedButton,
     SettingsCard,
@@ -569,6 +570,10 @@ export component AppWindow inherits Window {
     in property <string> update-check-text: "Check for updates";
     in property <bool> update-check-enabled: true;
     in property <string> home-support-text;
+    // An install, update, repair or restore is running, and how far its
+    // download is from 0 to 1: below 0 outside a download.
+    in property <bool> home-busy;
+    in property <float> home-progress: -1;
     in property <string> home-notice-text;
     in property <string> home-notice-detail;
     in property <int> home-notice-count;
@@ -1206,6 +1211,23 @@ export component AppWindow inherits Window {
                                             horizontal-alignment: center;
                                             vertical-alignment: center;
                                             wrap: word-wrap;
+                                        }
+
+                                        // The frame's bottom edge, cut to
+                                        // its rounded corners. The clip holds
+                                        // the bar alone: clip + border-radius
+                                        // draws through a texture, which
+                                        // would blur the text.
+                                        if root.home-busy : Rectangle {
+                                            clip: true;
+                                            border-radius: parent.border-radius;
+
+                                            ProgressBar {
+                                                x: 0px;
+                                                y: parent.height - self.height;
+                                                width: parent.width;
+                                                progress: root.home-progress;
+                                            }
                                         }
                                     }
                                 }

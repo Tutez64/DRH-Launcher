@@ -4,6 +4,7 @@ In each section, what matters to the most players comes first. What only people 
 
 ### Improved
 
+- Home shows a progress bar while DRH is installed, updated, repaired or restored: it fills with the download, and runs along while the archive is checked and extracted.
 - The main button of Home stands out more.
 - Buttons, pages, menus and dialogs fade from one state to the next in place of switching at once.
 

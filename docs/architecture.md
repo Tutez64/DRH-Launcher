@@ -169,7 +169,9 @@ The default visual direction is a dark theme with orange and red accents, matchi
 
 Slint UI colors should be defined in `ui/theme.slint` through the exported `Theme` global, then referenced by semantic names from `ui/app.slint`. New Slint components should not introduce raw color literals unless they are deliberately adding a new palette entry.
 
-Motion is short and ends: `Theme.motion-fast` is how long a color takes to follow the pointer, `Theme.motion-medium` how long what appears takes to settle (the `Appear` component that pages, menus and dialogs shown by an `if` fade in with). Nothing is animated while the launcher is idle, since a running animation redraws the window at each frame, which the software renderer of old machines pays for.
+Motion is short and ends: `Theme.motion-fast` is how long a color takes to follow the pointer, `Theme.motion-medium` how long what appears takes to settle (the `Appear` component that pages, menus and dialogs shown by an `if` fade in with). Nothing is animated while the launcher is idle, since a running animation redraws the window at each frame, which the software renderer of old machines pays for: the only one that loops is the bar of an operation whose length is not known, for as long as that operation runs.
+
+Home's bar is shown while `home-busy` is set, which is the `Updating` activity, and fills with `home-progress`, the download's share from 0 to 1. Below 0, outside a download, a segment runs along it.
 
 Future versions may add more custom visual elements inspired by the game, but this is not a priority for the first implementation. The UI should stay clear, readable and practical before becoming more decorative.
 

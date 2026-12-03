@@ -65,6 +65,35 @@ export component PlayButton inherits Rectangle {
     }
 }
 
+// How far an operation is, from 0 to 1. Below 0 it is not known: a segment
+// then runs along the bar for as long as it is shown. Its ends are square:
+// what holds it gives it its shape.
+export component ProgressBar inherits Rectangle {
+    in property <float> progress;
+
+    height: 4px;
+    background: Theme.progress-track;
+
+    if root.progress >= 0 : Rectangle {
+        x: 0px;
+        width: parent.width * min(root.progress, 1);
+        background: Theme.progress-fill;
+        animate width { duration: 200ms; easing: ease-out; }
+    }
+
+    // Cut at the bar's ends by hand, for the bar not to need a clip of its
+    // own.
+    if root.progress < 0 : Rectangle {
+        property <float> phase: Math.mod(animation-tick() / 1.4s, 1);
+        property <length> run: parent.width * 0.3;
+        property <length> head: (parent.width + self.run) * self.phase;
+
+        x: max(self.head - self.run, 0px);
+        width: min(self.head, parent.width) - self.x;
+        background: Theme.progress-fill;
+    }
+}
+
 // What an `if` shows fades in. Nothing fades out: the element is gone as soon
 // as its condition is false.
 export component Appear inherits Rectangle {

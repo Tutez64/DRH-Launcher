@@ -84,6 +84,8 @@ pub(crate) struct HomeViewState {
     pub(crate) install_action_enabled: bool,
     pub(crate) version_status: String,
     pub(crate) home_support_text: String,
+    /// An install, update, repair or restore is running.
+    pub(crate) busy: bool,
     pub(crate) update_check_text: String,
     pub(crate) update_check_enabled: bool,
     pub(crate) open_install_folder_enabled: bool,
@@ -231,6 +233,7 @@ pub(crate) fn home_view_state(
         install_action_enabled: true,
         version_status: version_status.clone(),
         home_support_text: version_status.clone(),
+        busy: false,
         update_check_text: "Check for updates".to_string(),
         update_check_enabled: true,
         open_install_folder_enabled: install_dir.exists(),
@@ -290,6 +293,7 @@ fn apply_activity(state: &mut HomeViewState, activity: HomeActivity) {
             state.install_status = InstallState::Updating.status_text().to_string();
             state.install_action_text = InstallState::Updating.primary_action().to_string();
             state.install_action_enabled = false;
+            state.busy = true;
             state.update_check_enabled = false;
             state.restore_previous_enabled = false;
             state.reinstall_current_enabled = false;
@@ -362,6 +366,10 @@ pub(crate) fn apply_home_view_state(ui: &AppWindow, state: HomeViewState) {
     ui.set_install_action_enabled(state.install_action_enabled);
     ui.set_version_status(state.version_status.into());
     ui.set_home_support_text(state.home_support_text.into());
+    ui.set_home_busy(state.busy);
+    if !state.busy {
+        ui.set_home_progress(PROGRESS_UNKNOWN);
+    }
     ui.set_update_check_text(state.update_check_text.into());
     ui.set_update_check_enabled(state.update_check_enabled);
     ui.set_open_install_folder_enabled(state.open_install_folder_enabled);
@@ -370,6 +378,17 @@ pub(crate) fn apply_home_view_state(ui: &AppWindow, state: HomeViewState) {
     ui.set_restore_previous_text(state.restore_previous_text.into());
     ui.set_reinstall_current_enabled(state.reinstall_current_enabled);
     ui.set_reinstall_current_text(state.reinstall_current_text.into());
+}
+
+/// What the bar of a running operation shows outside a download: that it
+/// runs, and not how far it is.
+const PROGRESS_UNKNOWN: f32 = -1.0;
+
+/// Shows how far a download is, from 0 to 1, with the message that says it.
+/// `None` is a step whose length is not known.
+pub(crate) fn set_download_progress(ui: &AppWindow, message: String, fraction: Option<f32>) {
+    ui.set_home_progress(fraction.map_or(PROGRESS_UNKNOWN, |fraction| fraction.clamp(0.0, 1.0)));
+    set_status_message(ui, HomeMessage::progress(message));
 }
 
 pub(crate) fn set_status_message(ui: &AppWindow, message: HomeMessage) {
@@ -419,6 +438,21 @@ mod tests {
     use crate::install_metadata::{InstalledRelease, InstalledState};
     use std::fs;
     use tempfile::tempdir;
+
+    #[test]
+    fn only_a_running_operation_is_busy() {
+        let temp_dir = tempdir().unwrap();
+        let config = LauncherConfig {
+            install_dir: Some(temp_dir.path().to_path_buf()),
+            ..LauncherConfig::default()
+        };
+        let busy = |activity| home_view_state(&config, None, activity, &HomeMessage::Ready).busy;
+
+        assert!(busy(HomeActivity::Updating));
+        assert!(!busy(HomeActivity::Idle));
+        assert!(!busy(HomeActivity::CheckingUpdates));
+        assert!(!busy(HomeActivity::Playing { stopping: false }));
+    }
 
     #[test]
     fn truncates_long_home_errors_and_points_to_logs() {

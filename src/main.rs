@@ -71,7 +71,7 @@ use home_view::{
     HomeActivity, HomeMessage, apply_home_view_state, apply_player_count_view,
     apply_updating_home_state, home_view_state, home_view_state_from_cache,
     installed_active_release_version, refresh_home_state, remember_latest_drh_release,
-    set_status_message,
+    set_download_progress, set_status_message,
 };
 use install_state::InstallState;
 use installer::{
@@ -2470,11 +2470,12 @@ fn download_release_with_progress(
                 || progress.downloaded == progress.total
             {
                 last_percent = percent;
-                report_background_activity(
+                report_download_progress(
                     ui,
                     config,
                     app_shutting_down,
                     format_download_progress(&release.asset.name, &progress),
+                    percent.map(|percent| percent as f32 / 100.0),
                 );
             }
             if should_log_download_progress(percent, last_logged_percent) {
@@ -2490,7 +2491,8 @@ fn download_release_with_progress(
                 reported_verification = true;
                 let message = "Verifying download...".to_string();
                 let _ = diagnostics::write(install_dir, diagnostics::LogLevel::Info, &message);
-                report_background_activity(ui, config, app_shutting_down, message);
+                // What follows the download has no known length.
+                report_download_progress(ui, config, app_shutting_down, message, None);
             }
         },
         |cache_error| {
@@ -2973,6 +2975,23 @@ fn report_background_activity(
         };
 
         set_status_message(&ui, HomeMessage::progress(message));
+    });
+}
+
+fn report_download_progress(
+    ui: &slint::Weak<AppWindow>,
+    config: &LauncherConfig,
+    app_shutting_down: &AtomicBool,
+    message: String,
+    fraction: Option<f32>,
+) {
+    let ui = ui.clone();
+    invoke_on_event_loop(config, app_shutting_down, move || {
+        let Some(ui) = ui.upgrade() else {
+            return;
+        };
+
+        set_download_progress(&ui, message, fraction);
     });
 }
 
