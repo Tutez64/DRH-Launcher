@@ -4,6 +4,7 @@ In each section, what matters to the most players comes first. What only people 
 
 ### Improved
 
+- The main button of Home stands out more.
 - Buttons, pages, menus and dialogs fade from one state to the next in place of switching at once.
 
 ### For modders

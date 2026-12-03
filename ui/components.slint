@@ -29,6 +29,42 @@ export component PrimaryButton inherits Rectangle {
     }
 }
 
+// Home's main button: the one a player comes for, so it carries a gradient
+// and a glow that the other buttons do not.
+export component PlayButton inherits Rectangle {
+    in property <string> text;
+    in property <bool> enabled: true;
+    callback clicked();
+
+    border-radius: 8px;
+    background: !root.enabled ? Theme.accent-disabled
+        : touch.pressed ? Theme.play-background-pressed
+        : touch.has-hover ? Theme.play-background-hover
+        : Theme.play-background;
+    drop-shadow-blur: 22px;
+    drop-shadow-offset-y: 4px;
+    drop-shadow-color: !root.enabled || touch.pressed ? Theme.play-glow-off
+        : touch.has-hover ? Theme.play-glow-hover
+        : Theme.play-glow;
+    animate background, drop-shadow-color { duration: Theme.motion-fast; }
+
+    Text {
+        text: root.text;
+        color: root.enabled ? Theme.text-on-accent : Theme.text-disabled-on-accent;
+        font-size: 16px;
+        font-weight: 800;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+    }
+
+    touch := TouchArea {
+        enabled: root.enabled;
+        clicked => {
+            root.clicked();
+        }
+    }
+}
+
 // What an `if` shows fades in. Nothing fades out: the element is gone as soon
 // as its condition is false.
 export component Appear inherits Rectangle {

@@ -69,6 +69,15 @@ export global Theme {
     out property <brush> shadow-strong: #00000080;
     out property <brush> modal-scrim: #000000a0;
 
+    // Home's main button. Its three gradients keep the same stops, for one
+    // to blend into the next.
+    out property <brush> play-background: @linear-gradient(100deg, #c22f24 0%, #d4412a 55%, #ec6a32 100%);
+    out property <brush> play-background-hover: @linear-gradient(100deg, #d63a28 0%, #e6522e 55%, #f8853f 100%);
+    out property <brush> play-background-pressed: @linear-gradient(100deg, #9f241c 0%, #b23422 55%, #c9562a 100%);
+    out property <brush> play-glow: #e1502f5c;
+    out property <brush> play-glow-hover: #f07a3794;
+    out property <brush> play-glow-off: #e1502f00;
+
     // How long a color takes to follow the pointer, and how long what moves
     // or appears takes to settle.
     out property <duration> motion-fast: 120ms;
