@@ -10,6 +10,7 @@ export component PrimaryButton inherits Rectangle {
     min-height: 42px;
     border-radius: 6px;
     background: !root.enabled ? Theme.accent-disabled : touch.pressed ? Theme.accent-primary-pressed : touch.has-hover ? Theme.accent-primary-hover : Theme.accent-primary;
+    animate background { duration: Theme.motion-fast; }
 
     Text {
         text: root.text;
@@ -28,6 +29,17 @@ export component PrimaryButton inherits Rectangle {
     }
 }
 
+// What an `if` shows fades in. Nothing fades out: the element is gone as soon
+// as its condition is false.
+export component Appear inherits Rectangle {
+    opacity: 0;
+    animate opacity { duration: Theme.motion-medium; easing: ease-out; }
+
+    init => {
+        self.opacity = 1;
+    }
+}
+
 export component SecondaryButton inherits Rectangle {
     in property <string> text;
     in property <bool> enabled: true;
@@ -40,6 +52,7 @@ export component SecondaryButton inherits Rectangle {
     border-width: 1px;
     border-color: !root.enabled ? Theme.border-disabled : root.active || touch.has-hover ? Theme.accent-warm : Theme.border-accent-muted;
     background: !root.enabled ? Theme.surface : touch.pressed ? Theme.surface-pressed : root.active ? Theme.surface-accent : touch.has-hover ? Theme.surface-accent : Theme.surface-raised;
+    animate background, border-color { duration: Theme.motion-fast; }
 
     Text {
         text: root.text;
@@ -69,6 +82,7 @@ export component StepperButton inherits Rectangle {
     border-width: 1px;
     border-color: !root.enabled ? Theme.border-disabled : touch.has-hover ? Theme.accent-warm : Theme.border-accent-muted;
     background: !root.enabled ? Theme.surface : touch.pressed ? Theme.surface-pressed : touch.has-hover ? Theme.surface-accent : Theme.surface-raised;
+    animate background, border-color { duration: Theme.motion-fast; }
 
     Text {
         text: root.text;
@@ -170,6 +184,7 @@ export component MenuButton inherits Rectangle {
     border-width: 1px;
     border-color: root.active ? Theme.accent-warm : touch.has-hover ? Theme.accent-warm : Theme.border-accent-muted;
     background: root.active ? Theme.surface-accent : touch.pressed ? Theme.surface-pressed : touch.has-hover ? Theme.surface-accent : Theme.surface-raised;
+    animate background, border-color { duration: Theme.motion-fast; }
 
     Text {
         text: root.text;
@@ -211,6 +226,7 @@ export component HomeDiscordButton inherits Rectangle {
     border-width: 1px;
     border-color: touch.has-hover ? Theme.home-community-border-hover : Theme.home-community-border;
     background: touch.pressed ? Theme.home-community-pressed : touch.has-hover ? Theme.home-community-hover : Theme.home-community-background;
+    animate background, border-color { duration: Theme.motion-fast; }
 
     HorizontalLayout {
         y: (parent.height - self.height) / 2;
@@ -258,6 +274,7 @@ export component HomeNoticeDot inherits Rectangle {
     height: 8px;
     border-radius: 4px;
     background: root.active ? Theme.accent-warm : Theme.text-disabled;
+    animate background { duration: Theme.motion-fast; }
 
     TouchArea {
         x: -4px;
@@ -407,6 +424,7 @@ export component HomeNoticeCard inherits Rectangle {
                 border-width: 1px;
                 border-color: action-touch.has-hover ? Theme.accent-warm : Theme.border-accent-muted;
                 background: action-touch.pressed ? Theme.surface-pressed : action-touch.has-hover ? Theme.surface-accent : Theme.surface-raised;
+                animate background, border-color { duration: Theme.motion-fast; }
 
                 action-label-text := Text {
                     text: root.action-label;
@@ -503,6 +521,7 @@ export component HomePlayerCount inherits Rectangle {
     border-width: 1px;
     border-color: touch.has-hover ? Theme.accent-warm : Theme.home-panel-ring;
     background: Theme.home-icon-background;
+    animate border-color { duration: Theme.motion-fast; }
 
     changed hovering => {
         if (root.hovering && root.detail != "") {
@@ -589,6 +608,7 @@ export component GitHubButton inherits Rectangle {
     border-width: 1px;
     border-color: touch.has-hover ? Theme.accent-warm : Theme.border-accent-muted;
     background: touch.pressed ? Theme.surface-pressed : touch.has-hover ? Theme.surface-accent : Theme.surface-raised;
+    animate background, border-color { duration: Theme.motion-fast; }
 
     HorizontalLayout {
         y: (parent.height - self.height) / 2;
@@ -638,6 +658,7 @@ export component NavButton inherits Rectangle {
     background: root.active ? Theme.surface-selected : touch.has-hover ? Theme.surface-hover : transparent;
     border-width: root.active ? 1px : 0px;
     border-color: Theme.border-accent;
+    animate background { duration: Theme.motion-fast; }
 
     Text {
         text: root.text;
@@ -668,6 +689,7 @@ export component TabButton inherits Rectangle {
     border-width: 1px;
     border-color: root.active ? Theme.border-accent : Theme.border-muted;
     background: root.active ? Theme.surface-selected : touch.has-hover ? Theme.surface-hover : Theme.panel-background;
+    animate background, border-color { duration: Theme.motion-fast; }
 
     Text {
         text: root.text;
@@ -696,6 +718,7 @@ export component GameSessionButton inherits Rectangle {
     border-width: root.active ? 1px : 0px;
     border-color: Theme.border-accent;
     background: root.active ? Theme.surface-selected : touch.has-hover ? Theme.surface-hover : transparent;
+    animate background, border-color { duration: Theme.motion-fast; }
 
     VerticalLayout {
         padding-left: 10px;
@@ -739,6 +762,7 @@ export component VersionEntryButton inherits Rectangle {
     border-width: root.active ? 1px : 0px;
     border-color: Theme.border-accent;
     background: root.active ? Theme.surface-selected : touch.has-hover ? Theme.surface-hover : transparent;
+    animate background, border-color { duration: Theme.motion-fast; }
 
     HorizontalLayout {
         padding-left: 10px;
@@ -808,6 +832,7 @@ export component MarkdownBlock inherits Rectangle {
         : root.code ? Theme.panel-background
         : root.quote ? Theme.surface-raised
         : transparent;
+    animate background, border-color { duration: Theme.motion-fast; }
 
     if root.rule : Rectangle {
         x: 0px;
@@ -909,6 +934,7 @@ export component LinkButton inherits Rectangle {
     border-width: 1px;
     border-color: touch.has-hover ? Theme.accent-warm : Theme.border-accent-muted;
     background: touch.pressed ? Theme.surface-pressed : touch.has-hover ? Theme.surface-accent : Theme.surface-raised;
+    animate background, border-color { duration: Theme.motion-fast; }
 
     link-label-measurement := Text {
         text: root.text;
@@ -1038,6 +1064,7 @@ export component SegmentedButton inherits Rectangle {
     border-width: 1px;
     border-color: !root.enabled ? Theme.border-disabled : root.active ? Theme.accent-warm : Theme.border-muted;
     background: !root.enabled ? Theme.surface : root.active ? Theme.surface-selected : touch.has-hover ? Theme.surface-hover : Theme.panel-background;
+    animate background, border-color { duration: Theme.motion-fast; }
 
     Text {
         text: root.text;
@@ -1079,6 +1106,7 @@ export component CompactCheck inherits Rectangle {
             border-width: 2px;
             border-color: root.checked ? Theme.accent-warm : touch.has-hover ? Theme.border-accent-muted : Theme.border-neutral;
             background: root.checked ? Theme.accent-primary : transparent;
+            animate background, border-color { duration: Theme.motion-fast; }
 
             Text {
                 visible: root.checked;
@@ -1126,6 +1154,7 @@ export component LaunchOptionToggle inherits Rectangle {
     border-width: 1px;
     border-color: root.checked ? Theme.accent-warm : touch.has-hover ? Theme.border-accent-muted : Theme.border-muted;
     background: root.checked ? Theme.surface-checked : touch.has-hover ? Theme.surface-hover : Theme.panel-background;
+    animate background, border-color { duration: Theme.motion-fast; }
 
     measurement := Text {
         text: root.text;
@@ -1143,6 +1172,7 @@ export component LaunchOptionToggle inherits Rectangle {
         border-width: 2px;
         border-color: root.checked ? Theme.accent-warm : Theme.border-neutral;
         background: root.checked ? Theme.accent-primary : transparent;
+        animate background, border-color { duration: Theme.motion-fast; }
 
         Text {
             visible: root.checked;
@@ -1203,6 +1233,7 @@ export component InfoHint inherits Rectangle {
     border-width: 1px;
     border-color: Theme.border-accent-muted;
     background: touch.has-hover ? Theme.surface-accent : Theme.panel-background;
+    animate background, border-color { duration: Theme.motion-fast; }
 
     Text {
         text: "i";
@@ -1270,6 +1301,7 @@ export component AppSelect inherits Rectangle {
     border-width: 1px;
     border-color: touch.has-hover ? Theme.border-accent : Theme.border-muted;
     background: touch.pressed ? Theme.surface-pressed : touch.has-hover ? Theme.surface-accent : Theme.surface-raised;
+    animate background, border-color { duration: Theme.motion-fast; }
 
     function choose(index: int) {
         if (index != root.current-index && index >= 0 && index < root.model.length) {
@@ -1385,6 +1417,7 @@ export component AppSelect inherits Rectangle {
                         height: root.item-height;
                         border-radius: 4px;
                         background: index == root.current-index ? Theme.surface-selected : item-touch.has-hover ? Theme.surface-accent : transparent;
+                        animate background { duration: Theme.motion-fast; }
 
                         Text {
                             x: 8px;
@@ -1615,6 +1648,7 @@ export component ModCard inherits Rectangle {
     border-width: 1px;
     border-color: touch.has-hover ? Theme.border-accent : Theme.border-muted;
     background: touch.has-hover ? Theme.surface-hover : Theme.panel-background;
+    animate background, border-color { duration: Theme.motion-fast; }
 
     touch := TouchArea {
         clicked => {
@@ -1760,6 +1794,7 @@ export component ModRow inherits Rectangle {
     border-width: 1px;
     border-color: touch.has-hover ? Theme.border-accent : Theme.border-muted;
     background: touch.has-hover ? Theme.surface-hover : Theme.panel-background;
+    animate background, border-color { duration: Theme.motion-fast; }
 
     touch := TouchArea {
         clicked => {

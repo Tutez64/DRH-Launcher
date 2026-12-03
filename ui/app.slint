@@ -1,6 +1,7 @@
 import { ListView, ScrollView } from "std-widgets.slint";
 import { Theme } from "theme.slint";
 import {
+    Appear,
     AppLineEdit,
     AppSelect,
     CompactCheck,
@@ -330,6 +331,7 @@ component LogViewer inherits Rectangle {
                         border-width: 1px;
                         border-color: root.display-settings-open || settings-touch.has-hover ? Theme.accent-warm : Theme.border-accent-muted;
                         background: root.display-settings-open ? Theme.surface-selected : settings-touch.pressed ? Theme.surface-pressed : settings-touch.has-hover ? Theme.surface-accent : Theme.surface-raised;
+                        animate background, border-color { duration: Theme.motion-fast; }
 
                         Image {
                             x: (parent.width - self.width) / 2;
@@ -518,7 +520,7 @@ component LogViewer inherits Rectangle {
                 }
             }
 
-            if root.display-settings-open : Rectangle {
+            if root.display-settings-open : Appear {
                 z: 10;
                 x: max(12px, parent.width - self.width - 12px);
                 y: 44px;
@@ -978,7 +980,7 @@ export component AppWindow inherits Window {
                 padding: 26px;
                 spacing: 18px;
 
-                if root.active-page == 0 : Rectangle {
+                if root.active-page == 0 : Appear {
                     horizontal-stretch: 1;
                     vertical-stretch: 1;
 
@@ -1293,7 +1295,7 @@ export component AppWindow inherits Window {
 
                     }
 
-                    if root.launcher-update-visible : Rectangle {
+                    if root.launcher-update-visible : Appear {
                         z: 5;
                         width: min(560px, parent.width - 16px);
                         height: 58px;
@@ -1330,7 +1332,7 @@ export component AppWindow inherits Window {
                         }
                     }
 
-                    if root.help-menu-open : Rectangle {
+                    if root.help-menu-open : Appear {
                         z: 20;
                         width: min(500px, home-panel.width - 32px);
                         height: 104px;
@@ -1414,7 +1416,7 @@ export component AppWindow inherits Window {
                     }
                 }
 
-                if root.active-page == 1 : Rectangle {
+                if root.active-page == 1 : Appear {
                     horizontal-stretch: 1;
                     vertical-stretch: 1;
 
@@ -1703,7 +1705,7 @@ export component AppWindow inherits Window {
                     }
                 }
 
-                if root.active-page == 2 : Rectangle {
+                if root.active-page == 2 : Appear {
                     horizontal-stretch: 1;
                     vertical-stretch: 1;
 
@@ -1863,7 +1865,7 @@ export component AppWindow inherits Window {
                     }
                 }
 
-                if root.active-page == 3 : Rectangle {
+                if root.active-page == 3 : Appear {
                     horizontal-stretch: 1;
                     vertical-stretch: 1;
 
@@ -2306,7 +2308,7 @@ export component AppWindow inherits Window {
                     }
 
                     // Above More mods, the first of the bottom buttons.
-                    if root.more-mods-open : Rectangle {
+                    if root.more-mods-open : Appear {
                         x: 0px;
                         y: parent.height - 38px - 6px - self.height;
                         width: max((parent.width - 20px) / 3, 300px);
@@ -2343,6 +2345,7 @@ export component AppWindow inherits Window {
                                     height: 36px;
                                     border-radius: 4px;
                                     background: item-touch.has-hover ? Theme.surface-accent : transparent;
+                                    animate background { duration: Theme.motion-fast; }
 
                                     Text {
                                         x: 10px;
@@ -2375,7 +2378,7 @@ export component AppWindow inherits Window {
                     }
                 }
 
-                if root.active-page == 4 : Rectangle {
+                if root.active-page == 4 : Appear {
                     horizontal-stretch: 1;
                     vertical-stretch: 1;
 
@@ -2970,7 +2973,7 @@ export component AppWindow inherits Window {
         }
     }
 
-    if root.selected-version-replace-confirmation-visible : Rectangle {
+    if root.selected-version-replace-confirmation-visible : Appear {
         z: 1500;
 
         TouchArea {
@@ -3052,7 +3055,7 @@ export component AppWindow inherits Window {
         }
     }
 
-    if root.mods-disclosure-visible : Rectangle {
+    if root.mods-disclosure-visible : Appear {
         z: 2000;
         background: Theme.modal-scrim;
 
@@ -3128,7 +3131,7 @@ export component AppWindow inherits Window {
         }
     }
 
-    if root.mod-elsewhere-visible : Rectangle {
+    if root.mod-elsewhere-visible : Appear {
         z: 2000;
         background: Theme.modal-scrim;
 
@@ -3255,7 +3258,7 @@ export component AppWindow inherits Window {
         }
     }
 
-    if root.mod-confirm-visible : Rectangle {
+    if root.mod-confirm-visible : Appear {
         z: 2000;
         background: Theme.modal-scrim;
 
@@ -3331,7 +3334,7 @@ export component AppWindow inherits Window {
         }
     }
 
-    if root.close-confirmation-visible : Rectangle {
+    if root.close-confirmation-visible : Appear {
         z: 2000;
         background: Theme.modal-scrim;
 
@@ -3403,7 +3406,7 @@ export component AppWindow inherits Window {
         }
     }
 
-    if root.appimage-dialog-visible : Rectangle {
+    if root.appimage-dialog-visible : Appear {
         z: 2100;
         background: Theme.modal-scrim;
 
