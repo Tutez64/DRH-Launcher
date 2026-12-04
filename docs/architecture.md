@@ -173,6 +173,8 @@ Motion is short and ends: `Theme.motion-fast` is how long a color takes to follo
 
 Home's bar is shown while `home-busy` is set, which is the `Updating` activity, and fills with `home-progress`, the download's share from 0 to 1. Below 0, outside a download, a segment runs along it.
 
+Home's backdrop is the game's own: `home_art` reads the two halves of the scene the game frames its window with (`Resources/Art2D/background/left.jpg` and `right.jpg`) from the installed game, on another thread, each time Home goes back to idle and those files are not the ones it shows. It scales them to 1350 pixels high, joins them with the right half fading in over the left one's inner edge, since the two were drawn to stand apart, keeps the two thirds of the scene that put its fighters under Home's panel and at its sides, and hands Home one picture of about 3.4 MiB, drawn under a scrim. Decoding the two files takes buffers several times that size for a moment: on Linux the launcher sets glibc's `M_MMAP_THRESHOLD`, without which glibc keeps such buffers once freed, 10 MiB here. The launcher's repository and its binary hold none of the game's art: without an installed game, with a release that moved the files, or with files it cannot read, which the log then says, Home keeps its plain background and its glows.
+
 Future versions may add more custom visual elements inspired by the game, but this is not a priority for the first implementation. The UI should stay clear, readable and practical before becoming more decorative.
 
 An optional light theme can be added later if Slint makes it straightforward to maintain both themes without duplicating too much UI code.

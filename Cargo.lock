@@ -1170,6 +1170,7 @@ dependencies = [
  "cargo-packager-updater",
  "directories",
  "flate2",
+ "image",
  "libc",
  "pulldown-cmark",
  "reqwest",

@@ -570,6 +570,8 @@ export component AppWindow inherits Window {
     in property <string> update-check-text: "Check for updates";
     in property <bool> update-check-enabled: true;
     in property <string> home-support-text;
+    // One of the installed game's illustrations, empty without one.
+    in property <image> home-art;
     // An install, update, repair or restore is running, and how far its
     // download is from 0 to 1: below 0 outside a download.
     in property <bool> home-busy;
@@ -1073,7 +1075,31 @@ export component AppWindow inherits Window {
                         clip: true;
                         background: Theme.home-background;
 
+                        property <bool> has-art: root.home-art.width > 0;
+
+                        // Read after the window opens: it fades in over the
+                        // plain background, which stays without it.
+                        Image {
+                            width: 100%;
+                            height: 100%;
+                            source: root.home-art;
+                            // What a wide page cuts is ground, under the
+                            // fighters.
+                            image-fit: cover;
+                            vertical-alignment: top;
+                            opacity: home-background.has-art ? 1 : 0;
+                            animate opacity { duration: 400ms; easing: ease-out; }
+                        }
+
                         Rectangle {
+                            background: Theme.home-art-scrim;
+                            opacity: home-background.has-art ? 1 : 0;
+                            animate opacity { duration: 400ms; easing: ease-out; }
+                        }
+
+                        // The glows are the plain background's: the
+                        // illustration has its own light.
+                        if !home-background.has-art : Rectangle {
                             width: 520px;
                             height: 520px;
                             x: parent.width - 390px;
@@ -1082,7 +1108,7 @@ export component AppWindow inherits Window {
                             background: Theme.home-glow-warm;
                         }
 
-                        Rectangle {
+                        if !home-background.has-art : Rectangle {
                             width: 470px;
                             height: 470px;
                             x: -190px;

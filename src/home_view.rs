@@ -2,6 +2,7 @@ use std::sync::Mutex;
 
 use crate::config::LauncherConfig;
 use crate::github_releases::PlatformRelease;
+use crate::home_art;
 use crate::home_notices;
 use crate::install_state::InstallState;
 use crate::paths;
@@ -99,6 +100,8 @@ pub(crate) struct HomeViewState {
 pub(crate) fn refresh_home_state(ui: &AppWindow, config: &LauncherConfig, message: HomeMessage) {
     let state = home_view_state_from_cache(config, HomeActivity::Idle, &message);
     apply_home_view_state(ui, state);
+    // Here and not while an operation runs: the game's files are whole again.
+    home_art::refresh(ui, config);
     home_notices::apply_home_notices_view(ui, config);
     apply_player_count_view(ui);
 }

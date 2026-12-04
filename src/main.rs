@@ -15,6 +15,7 @@ mod game_launch;
 mod game_logs;
 mod game_runtime;
 mod github_releases;
+mod home_art;
 mod home_notices;
 mod home_view;
 mod install_metadata;
@@ -158,6 +159,8 @@ fn main() {
 /// `confirm_mods`: `--play` stopped at the notice on playing with mods; once
 /// it is confirmed, the game starts.
 fn run(startup_notice: Option<String>, confirm_mods: bool) -> Result<(), slint::PlatformError> {
+    #[cfg(all(target_os = "linux", target_env = "gnu"))]
+    give_large_allocations_back_when_freed();
     let ui = AppWindow::new()?;
     slint::set_xdg_app_id(XDG_APP_ID)?;
 
@@ -1973,6 +1976,20 @@ fn install_panic_hook() {
         report_startup_failure(&format!("DRH Launcher panicked: {info}"));
         default_hook(info);
     }));
+}
+
+/// glibc gives a large allocation back to the system when it is freed, but
+/// raises what it calls large each time one is: after the first picture
+/// decoded, the next buffers of that size are kept for the launcher's whole
+/// life. Reading Home's backdrop left 10 MiB that way, three times the
+/// picture it keeps. Naming the threshold holds it where it is.
+#[cfg(all(target_os = "linux", target_env = "gnu"))]
+fn give_large_allocations_back_when_freed() {
+    const LARGE: libc::c_int = 1024 * 1024;
+    // SAFETY: `mallopt` only sets one of the allocator's parameters.
+    unsafe {
+        libc::mallopt(libc::M_MMAP_THRESHOLD, LARGE);
+    }
 }
 
 fn report_startup_failure(message: &str) {
