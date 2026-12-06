@@ -583,16 +583,48 @@ fn quote_args_for_display(args: &[String]) -> String {
         .join(" ")
 }
 
+/// Writes `arg` back the way `game_launch::parse_command_line` reads it.
 fn quote_arg_for_display(arg: &str) -> String {
+    quote_arg_for_display_for(arg, cfg!(windows))
+}
+
+fn quote_arg_for_display_for(arg: &str, windows: bool) -> String {
     if arg.is_empty() {
         return "\"\"".to_string();
     }
 
-    if !arg.chars().any(char::is_whitespace) && !arg.contains('"') && !arg.contains('\\') {
-        return arg.to_string();
+    let quoted = arg.contains(['"', '\'']) || arg.chars().any(char::is_whitespace);
+    if !windows {
+        if !quoted && !arg.contains('\\') {
+            return arg.to_string();
+        }
+        return format!("\"{}\"", arg.replace('\\', "\\\\").replace('"', "\\\""));
     }
 
-    format!("\"{}\"", arg.replace('\\', "\\\\").replace('"', "\\\""))
+    if !quoted {
+        return arg.to_string();
+    }
+    // Only backslashes before a quote, or before the closing one, are doubled.
+    let mut text = String::from("\"");
+    let mut run = 0;
+    for ch in arg.chars() {
+        match ch {
+            '\\' => run += 1,
+            '"' | '\'' => {
+                text.extend(std::iter::repeat_n('\\', run * 2 + usize::from(ch == '"')));
+                text.push(ch);
+                run = 0;
+            }
+            _ => {
+                text.extend(std::iter::repeat_n('\\', run));
+                text.push(ch);
+                run = 0;
+            }
+        }
+    }
+    text.extend(std::iter::repeat_n('\\', run * 2));
+    text.push('"');
+    text
 }
 
 #[cfg(test)]
@@ -850,5 +882,52 @@ mod tests {
 
         assert!(views[0].in_game);
         assert!(!views[1].in_game);
+    }
+
+    #[test]
+    fn extra_arguments_read_back_as_they_were_written() {
+        let args = [
+            "plain",
+            "",
+            r"C:\Program Files\DRH\mods",
+            r"C:\DRH\mods\",
+            r"\\server\share",
+            r"--mods-dir=C:\mods",
+            "it's",
+            r#"say "hi""#,
+            r#"a\"b\\'c"#,
+        ]
+        .map(String::from);
+
+        for windows in [true, false] {
+            let line = args
+                .iter()
+                .map(|arg| quote_arg_for_display_for(arg, windows))
+                .collect::<Vec<_>>()
+                .join(" ");
+            let read = game_launch::parse_command_line_for(&line, windows).unwrap();
+
+            let expected = args
+                .iter()
+                .filter(|arg| !arg.is_empty())
+                .collect::<Vec<_>>();
+            assert_eq!(
+                read.iter().collect::<Vec<_>>(),
+                expected,
+                "windows: {windows}, line: {line}"
+            );
+        }
+    }
+
+    #[test]
+    fn windows_paths_show_with_single_backslashes() {
+        assert_eq!(
+            quote_arg_for_display_for(r"C:\DRH\mods", true),
+            r"C:\DRH\mods"
+        );
+        assert_eq!(
+            quote_arg_for_display_for(r"C:\Program Files\DRH\", true),
+            r#""C:\Program Files\DRH\\""#
+        );
     }
 }

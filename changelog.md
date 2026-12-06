@@ -10,6 +10,11 @@ In each section, what matters to the most players comes first. What only people 
 - Buttons, pages, menus and dialogs fade from one state to the next in place of switching at once.
 - Options refuses to save a pre-launch command whose program cannot be found, and a launch that fails on it says so: it only said "program not found", which read as if DRH itself were missing.
 
+### Fixed
+
+- On Windows, the pre-launch command and the extra arguments keep their backslashes, as in `C:\Tools\wrapper.exe`: they were read as escapes and dropped, so a path only worked written with `/`. As on Windows itself, only backslashes before a quote escape it.
+- An extra argument holding an apostrophe, such as `it's`, is read back as it was saved: it opened a quote that never closed, and Options refused to save again.
+
 ### For modders
 
 - `--pack-mod` writes a mod's text (`mod.json`, `README.md`, `LICENSE`, `src/`) with LF line ends, whatever they are on disk: the same commit gives the same zip on Windows and in the release workflow. `Resources/` is packed as it is.

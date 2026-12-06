@@ -394,7 +394,16 @@ pub fn launch_command_summary_with_options(
         .join(" "))
 }
 
+/// Splits a command line typed in Options. Quotes, single or double, group
+/// words. A backslash escapes the next character, except on Windows, where
+/// it is a path separator: there, as Windows itself reads a command line,
+/// only a run of backslashes followed by a quote escapes, halved, and an odd
+/// run makes that quote a literal one.
 pub fn parse_command_line(input: &str) -> Result<Vec<String>, String> {
+    parse_command_line_for(input, cfg!(windows))
+}
+
+pub(crate) fn parse_command_line_for(input: &str, windows: bool) -> Result<Vec<String>, String> {
     let mut args = Vec::new();
     let mut current = String::new();
     let mut chars = input.chars().peekable();
@@ -404,6 +413,20 @@ pub fn parse_command_line(input: &str) -> Result<Vec<String>, String> {
         match ch {
             '\'' | '"' if quote.is_none() => quote = Some(ch),
             ch if Some(ch) == quote => quote = None,
+            '\\' if windows => {
+                let mut run = 1;
+                while chars.next_if_eq(&'\\').is_some() {
+                    run += 1;
+                }
+                if matches!(chars.peek(), Some('\'' | '"')) {
+                    current.extend(std::iter::repeat_n('\\', run / 2));
+                    if run % 2 == 1 {
+                        current.extend(chars.next());
+                    }
+                } else {
+                    current.extend(std::iter::repeat_n('\\', run));
+                }
+            }
             '\\' => {
                 let Some(next) = chars.next() else {
                     current.push(ch);
@@ -583,14 +606,7 @@ mod tests {
             "wrapper"
         });
         fs::write(&program, "").unwrap();
-        // The command line reads a backslash as an escape: Windows paths are written with slashes.
-        let path = temp
-            .path()
-            .join("wrapper")
-            .display()
-            .to_string()
-            .replace('\\', "/");
-        let command = format!("\"{path}\" --flag");
+        let command = format!("\"{}\" --flag", temp.path().join("wrapper").display());
 
         assert_eq!(check_pre_launch_command(&command), Ok(()));
     }
@@ -598,12 +614,7 @@ mod tests {
     #[test]
     fn refuses_a_pre_launch_program_that_is_not_found() {
         let temp = tempdir().unwrap();
-        let missing = temp
-            .path()
-            .join("missing")
-            .display()
-            .to_string()
-            .replace('\\', "/");
+        let missing = format!("\"{}\"", temp.path().join("missing").display());
 
         for command in [
             "drhl-no-such-program dungeon loot manager",
@@ -612,6 +623,38 @@ mod tests {
             let error = check_pre_launch_command(command).unwrap_err();
             assert!(error.contains("was not found"), "{error}");
         }
+    }
+
+    #[test]
+    fn keeps_backslashes_of_windows_paths() {
+        let args = parse_command_line_for(
+            r#"C:\Tools\wrapper.exe "C:\Program Files\DRH" \\server\share"#,
+            true,
+        )
+        .unwrap();
+
+        assert_eq!(
+            args,
+            [
+                r"C:\Tools\wrapper.exe",
+                r"C:\Program Files\DRH",
+                r"\\server\share"
+            ]
+        );
+    }
+
+    #[test]
+    fn halves_backslashes_before_a_quote_on_windows() {
+        let args = parse_command_line_for(r#"a\"b "c\\" d\\\"e 'f\'g'"#, true).unwrap();
+
+        assert_eq!(args, [r#"a"b"#, r"c\", r#"d\"e"#, "f'g"]);
+    }
+
+    #[test]
+    fn reads_backslash_as_an_escape_elsewhere_than_windows() {
+        let args = parse_command_line_for(r#"a\ b "c\"d" e\\f"#, false).unwrap();
+
+        assert_eq!(args, ["a b", r#"c"d"#, r"e\f"]);
     }
 
     #[test]
