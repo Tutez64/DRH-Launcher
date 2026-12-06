@@ -692,6 +692,7 @@ export component AppWindow inherits Window {
     property <bool> start-steam-dirty: root.start-steam-with-launcher != root.saved-start-steam-with-launcher;
     property <bool> general-settings-dirty: root.download-cache-limit-dirty || root.ownership-notice-dirty || root.start-steam-dirty;
     in-out property <string> pre-launch-command;
+    in-out property <string> pre-launch-command-error;
     in property <bool> frame-rate-controls-visible: false;
     in property <bool> frame-rate-supported: false;
     in property <bool> frame-rate-in-game: false;
@@ -1701,10 +1702,21 @@ export component AppWindow inherits Window {
                                     }
                                 }
 
-                                LaunchTextField {
-                                    label: "Pre-launch command";
-                                    placeholder: "mangohud, gamescope, prime-run...";
-                                    value <=> root.pre-launch-command;
+                                VerticalLayout {
+                                    spacing: 8px;
+
+                                    LaunchTextField {
+                                        label: "Pre-launch command";
+                                        placeholder: "mangohud, gamescope, prime-run...";
+                                        value <=> root.pre-launch-command;
+                                    }
+
+                                    if root.pre-launch-command-error != "" : Text {
+                                        text: root.pre-launch-command-error;
+                                        font-size: 13px;
+                                        color: Theme.accent-primary-hover;
+                                        wrap: word-wrap;
+                                    }
                                 }
 
                                 VerticalLayout {

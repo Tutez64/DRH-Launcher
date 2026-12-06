@@ -989,6 +989,14 @@ fn run(startup_notice: Option<String>, confirm_mods: bool) -> Result<(), slint::
                 return;
             };
 
+            let pre_launch_command = ui.get_pre_launch_command().trim().to_string();
+            if let Err(error) = game_launch::check_pre_launch_command(&pre_launch_command) {
+                ui.set_pre_launch_command_error(error.clone().into());
+                set_status_message(&ui, HomeMessage::error(error));
+                return;
+            }
+            ui.set_pre_launch_command_error("".into());
+
             let installed_launch_options = load_installed_launch_options(&config.borrow());
             let frame_rate =
                 match frame_rate_preference_from_view(&ui, installed_launch_options.as_ref()) {
@@ -1020,7 +1028,7 @@ fn run(startup_notice: Option<String>, confirm_mods: bool) -> Result<(), slint::
 
             let mut config = config.borrow_mut();
             let previous_config = config.clone();
-            config.pre_launch_command = ui.get_pre_launch_command().trim().to_string();
+            config.pre_launch_command = pre_launch_command;
             if let Some(frame_rate) = frame_rate {
                 config.frame_rate = frame_rate;
             }

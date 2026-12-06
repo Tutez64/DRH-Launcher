@@ -248,7 +248,14 @@ pub fn launch_game_with_options(
     command.stderr(Stdio::from(stderr_file));
     let child = command.spawn().map_err(|error| {
         let _ = game_logs::finish(&session_log, &format!("Launch failed: {error}"));
-        format!("Could not launch DRH: {error}")
+        match pre_launch_command.first() {
+            // The game's own executable was found above: what is missing is the wrapper.
+            Some(program) if error.kind() == std::io::ErrorKind::NotFound => format!(
+                "Could not launch DRH. {}",
+                pre_launch_program_not_found(program)
+            ),
+            _ => format!("Could not launch DRH: {error}"),
+        }
     })?;
 
     Ok(RunningGame {
@@ -424,6 +431,65 @@ pub fn parse_command_line(input: &str) -> Result<Vec<String>, String> {
     Ok(args)
 }
 
+/// Refuses a pre-launch command that cannot start: one that does not parse,
+/// or whose program is neither a file nor found where launching looks for it.
+pub fn check_pre_launch_command(input: &str) -> Result<(), String> {
+    let command = parse_command_line(input)
+        .map_err(|error| format!("Could not read the pre-launch command: {error}."))?;
+    let Some(program) = command.first() else {
+        return Ok(());
+    };
+    if find_program(program).is_some() {
+        Ok(())
+    } else {
+        Err(pre_launch_program_not_found(program))
+    }
+}
+
+fn pre_launch_program_not_found(program: &str) -> String {
+    format!(
+        "The pre-launch command's program `{program}` was not found. That command runs a program that starts DRH, such as prime-run: clear it in Options to start DRH directly."
+    )
+}
+
+/// Where `Command::new(program)` would find `program`, as far as the launcher
+/// can tell: an absolute path is taken as it is, a bare name is looked up in
+/// `PATH` (and, on Windows, in the launcher's own folder), with `.exe` added
+/// on Windows when it has no extension. A relative path depends on the
+/// platform's rules for the game's working folder: it is let through.
+fn find_program(program: &str) -> Option<PathBuf> {
+    let path = Path::new(program);
+    if path.is_absolute() {
+        return program_file(path.to_path_buf());
+    }
+    if path.components().count() > 1 {
+        return Some(path.to_path_buf());
+    }
+
+    let mut dirs = Vec::new();
+    if cfg!(windows)
+        && let Some(dir) = env::current_exe()
+            .ok()
+            .and_then(|exe| exe.parent().map(Path::to_path_buf))
+    {
+        dirs.push(dir);
+    }
+    if let Some(value) = env::var_os("PATH") {
+        dirs.extend(env::split_paths(&value));
+    }
+    dirs.into_iter()
+        .find_map(|dir| program_file(dir.join(program)))
+}
+
+fn program_file(path: PathBuf) -> Option<PathBuf> {
+    let path = if cfg!(windows) && path.extension().is_none() {
+        path.with_extension("exe")
+    } else {
+        path
+    };
+    path.is_file().then_some(path)
+}
+
 pub fn find_game_executable(game_dir: &Path) -> Result<PathBuf, String> {
     game_executable_names()
         .iter()
@@ -502,6 +568,58 @@ mod tests {
     use crate::config::LaunchArgumentsMode;
     use std::fs;
     use tempfile::tempdir;
+
+    #[test]
+    fn accepts_an_empty_pre_launch_command() {
+        assert_eq!(check_pre_launch_command(""), Ok(()));
+    }
+
+    #[test]
+    fn accepts_a_pre_launch_program_given_by_its_path() {
+        let temp = tempdir().unwrap();
+        let program = temp.path().join(if cfg!(windows) {
+            "wrapper.exe"
+        } else {
+            "wrapper"
+        });
+        fs::write(&program, "").unwrap();
+        // The command line reads a backslash as an escape: Windows paths are written with slashes.
+        let path = temp
+            .path()
+            .join("wrapper")
+            .display()
+            .to_string()
+            .replace('\\', "/");
+        let command = format!("\"{path}\" --flag");
+
+        assert_eq!(check_pre_launch_command(&command), Ok(()));
+    }
+
+    #[test]
+    fn refuses_a_pre_launch_program_that_is_not_found() {
+        let temp = tempdir().unwrap();
+        let missing = temp
+            .path()
+            .join("missing")
+            .display()
+            .to_string()
+            .replace('\\', "/");
+
+        for command in [
+            "drhl-no-such-program dungeon loot manager",
+            missing.as_str(),
+        ] {
+            let error = check_pre_launch_command(command).unwrap_err();
+            assert!(error.contains("was not found"), "{error}");
+        }
+    }
+
+    #[test]
+    fn refuses_a_pre_launch_command_that_does_not_parse() {
+        let error = check_pre_launch_command("prime-run \"unclosed").unwrap_err();
+
+        assert!(error.contains("unterminated"), "{error}");
+    }
 
     #[test]
     fn finds_primary_game_executable() {

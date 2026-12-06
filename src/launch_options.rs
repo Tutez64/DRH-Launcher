@@ -28,6 +28,7 @@ pub(crate) fn refresh_launch_options_view(
     ui.set_saved_launch_options_state(launch_options_state.clone().into());
 
     ui.set_pre_launch_command(config.pre_launch_command.clone().into());
+    ui.set_pre_launch_command_error("".into());
     apply_frame_rate_to_view(ui, &frame_rate);
     ui.set_game_frame_rate_error("".into());
     ui.set_launch_arguments_mode(config.launch_arguments_mode.ui_index());
