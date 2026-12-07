@@ -15,7 +15,7 @@ export component PrimaryButton inherits Rectangle {
     Text {
         text: root.text;
         color: root.enabled ? Theme.text-on-accent : Theme.text-disabled-on-accent;
-        font-size: 15px;
+        font-size: Theme.text-size(15px);
         font-weight: 700;
         horizontal-alignment: center;
         vertical-alignment: center;
@@ -51,7 +51,7 @@ export component PlayButton inherits Rectangle {
     Text {
         text: root.text;
         color: root.enabled ? Theme.text-on-accent : Theme.text-disabled-on-accent;
-        font-size: 16px;
+        font-size: Theme.text-size(16px);
         font-weight: 800;
         horizontal-alignment: center;
         vertical-alignment: center;
@@ -126,7 +126,7 @@ export component SecondaryButton inherits Rectangle {
     Text {
         text: root.text;
         color: root.enabled ? Theme.text-primary : Theme.text-disabled;
-        font-size: 14px;
+        font-size: Theme.text-size(14px);
         font-weight: 600;
         horizontal-alignment: center;
         vertical-alignment: center;
@@ -156,7 +156,7 @@ export component StepperButton inherits Rectangle {
     Text {
         text: root.text;
         color: root.enabled ? Theme.text-primary : Theme.text-disabled;
-        font-size: 18px;
+        font-size: Theme.text-size(18px);
         font-weight: 800;
         horizontal-alignment: center;
         vertical-alignment: center;
@@ -259,7 +259,7 @@ export component MenuButton inherits Rectangle {
         text: root.text;
         width: parent.width;
         color: Theme.text-primary;
-        font-size: 14px;
+        font-size: Theme.text-size(14px);
         font-weight: 600;
         horizontal-alignment: center;
         vertical-alignment: center;
@@ -322,7 +322,7 @@ export component HomeDiscordButton inherits Rectangle {
         Text {
             text: "Discord";
             color: Theme.text-primary;
-            font-size: 13px;
+            font-size: Theme.text-size(13px);
             font-weight: 700;
             vertical-alignment: center;
         }
@@ -420,7 +420,7 @@ export component HomeNoticeCard inherits Rectangle {
         if !root.has-link : Text {
             horizontal-stretch: 1;
             text: root.text;
-            font-size: 12px;
+            font-size: Theme.text-size(12px);
             font-weight: 600;
             color: Theme.accent-warm;
             vertical-alignment: center;
@@ -432,7 +432,7 @@ export component HomeNoticeCard inherits Rectangle {
 
             Text {
                 text: root.link-prefix;
-                font-size: 12px;
+                font-size: Theme.text-size(12px);
                 font-weight: 600;
                 color: Theme.accent-warm;
                 vertical-alignment: center;
@@ -445,7 +445,7 @@ export component HomeNoticeCard inherits Rectangle {
                 link-text := Text {
                     y: round((parent.height - self.preferred-height) / 2 / 1px) * 1px;
                     text: root.link-label;
-                    font-size: 12px;
+                    font-size: Theme.text-size(12px);
                     font-weight: 600;
                     color: Theme.accent-warm;
                 }
@@ -474,7 +474,7 @@ export component HomeNoticeCard inherits Rectangle {
             Text {
                 horizontal-stretch: 1;
                 text: root.link-suffix;
-                font-size: 12px;
+                font-size: Theme.text-size(12px);
                 font-weight: 600;
                 color: Theme.accent-warm;
                 vertical-alignment: center;
@@ -497,7 +497,7 @@ export component HomeNoticeCard inherits Rectangle {
 
                 action-label-text := Text {
                     text: root.action-label;
-                    font-size: 12px;
+                    font-size: Theme.text-size(12px);
                     font-weight: 700;
                     color: Theme.text-primary;
                     horizontal-alignment: center;
@@ -520,7 +520,7 @@ export component HomeNoticeCard inherits Rectangle {
 
             hide-label := Text {
                 text: root.dismiss-label;
-                font-size: 12px;
+                font-size: Theme.text-size(12px);
                 font-weight: 700;
                 color: hide.has-hover ? Theme.text-title : Theme.text-secondary;
                 vertical-alignment: center;
@@ -644,7 +644,7 @@ export component HomePlayerCount inherits Rectangle {
                 height: 16px;
                 text: root.count;
                 color: Theme.text-title;
-                font-size: 14px;
+                font-size: Theme.text-size(14px);
                 font-weight: 800;
                 vertical-alignment: center;
                 overflow: elide;
@@ -654,7 +654,7 @@ export component HomePlayerCount inherits Rectangle {
                 height: 14px;
                 text: "IN-GAME";
                 color: Theme.text-secondary;
-                font-size: 10px;
+                font-size: Theme.text-size(10px);
                 font-weight: 800;
                 letter-spacing: 1px;
                 vertical-alignment: center;
@@ -704,7 +704,7 @@ export component GitHubButton inherits Rectangle {
         Text {
             text: root.text;
             color: Theme.text-primary;
-            font-size: 14px;
+            font-size: Theme.text-size(14px);
             font-weight: 600;
             vertical-alignment: center;
         }
@@ -743,7 +743,7 @@ export component NavButton inherits Rectangle {
     Text {
         text: root.text;
         color: root.active || touch.has-hover ? Theme.text-primary : Theme.text-muted;
-        font-size: 14px;
+        font-size: Theme.text-size(14px);
         font-weight: root.active ? 700 : 600;
         horizontal-alignment: left;
         vertical-alignment: center;
@@ -776,7 +776,7 @@ export component TabButton inherits Rectangle {
     Text {
         text: root.text;
         color: root.active ? Theme.text-primary : Theme.text-muted;
-        font-size: 13px;
+        font-size: Theme.text-size(13px);
         font-weight: root.active ? 700 : 600;
         horizontal-alignment: center;
         vertical-alignment: center;
@@ -812,7 +812,7 @@ export component GameSessionButton inherits Rectangle {
         Text {
             text: root.title;
             color: Theme.text-primary;
-            font-size: 12px;
+            font-size: Theme.text-size(12px);
             font-weight: root.active ? 700 : 600;
             overflow: elide;
         }
@@ -820,7 +820,7 @@ export component GameSessionButton inherits Rectangle {
         Text {
             text: root.detail;
             color: Theme.text-support;
-            font-size: 11px;
+            font-size: Theme.text-size(11px);
             overflow: elide;
         }
     }
@@ -860,7 +860,7 @@ export component VersionEntryButton inherits Rectangle {
             Text {
                 text: root.title;
                 color: Theme.text-primary;
-                font-size: 13px;
+                font-size: Theme.text-size(13px);
                 font-weight: root.active ? 800 : 700;
                 overflow: elide;
             }
@@ -868,7 +868,7 @@ export component VersionEntryButton inherits Rectangle {
             Text {
                 text: root.detail;
                 color: Theme.text-support;
-                font-size: 11px;
+                font-size: Theme.text-size(11px);
                 overflow: elide;
             }
         }
@@ -876,7 +876,7 @@ export component VersionEntryButton inherits Rectangle {
         Text {
             text: root.status;
             color: Theme.accent-warm;
-            font-size: 11px;
+            font-size: Theme.text-size(11px);
             font-weight: 700;
             vertical-alignment: center;
             horizontal-alignment: right;
@@ -932,7 +932,8 @@ export component MarkdownBlock inherits Rectangle {
         text: root.text;
         default-color: root.heading ? Theme.text-strong : root.code ? Theme.text-secondary : root.quote ? Theme.text-muted : root.target-block ? Theme.text-strong : Theme.text-body;
         default-font-family: root.code ? "Hack" : "";
-        default-font-size: root.kind == 1 ? 18px : root.kind == 2 ? 16px : root.kind == 3 ? 14px : 13px;
+        // Code is in Hack, which keeps its size.
+        default-font-size: root.code ? 13px : Theme.text-size(root.kind == 1 ? 18px : root.kind == 2 ? 16px : root.kind == 3 ? 14px : 13px);
         link-color: Theme.accent-warm;
         link-clicked(link) => {
             root.open-target(link);
@@ -946,7 +947,7 @@ export component MarkdownBlock inherits Rectangle {
         width: parent.width - 20px;
         text: root.target;
         color: Theme.text-secondary;
-        font-size: 12px;
+        font-size: Theme.text-size(12px);
         wrap: word-wrap;
     }
 
@@ -972,14 +973,14 @@ export component CompactMetricBlock inherits Rectangle {
 
     label-measurement := Text {
         text: root.label;
-        font-size: 11px;
+        font-size: Theme.text-size(11px);
         font-weight: 700;
         visible: false;
     }
 
     value-measurement := Text {
         text: root.value;
-        font-size: 13px;
+        font-size: Theme.text-size(13px);
         visible: false;
     }
 
@@ -989,14 +990,14 @@ export component CompactMetricBlock inherits Rectangle {
 
         Text {
             text: root.label;
-            font-size: 11px;
+            font-size: Theme.text-size(11px);
             font-weight: 700;
             color: Theme.accent-warm;
         }
 
         Text {
             text: root.value;
-            font-size: 13px;
+            font-size: Theme.text-size(13px);
             color: Theme.text-body;
             wrap: word-wrap;
         }
@@ -1020,7 +1021,7 @@ export component LinkButton inherits Rectangle {
 
     link-label-measurement := Text {
         text: root.text;
-        font-size: 14px;
+        font-size: Theme.text-size(14px);
         font-weight: 600;
         visible: false;
     }
@@ -1058,7 +1059,7 @@ export component LinkButton inherits Rectangle {
         Text {
             text: root.text;
             color: Theme.text-primary;
-            font-size: 14px;
+            font-size: Theme.text-size(14px);
             font-weight: 600;
             horizontal-alignment: center;
             vertical-alignment: center;
@@ -1110,14 +1111,14 @@ export component SettingsCard inherits Rectangle {
 
         Text {
             text: root.title;
-            font-size: 14px;
+            font-size: Theme.text-size(14px);
             font-weight: 800;
             color: Theme.accent-warm;
         }
 
         Text {
             text: root.description;
-            font-size: 13px;
+            font-size: Theme.text-size(13px);
             color: Theme.text-muted;
             wrap: word-wrap;
         }
@@ -1130,7 +1131,7 @@ export component SmallLabel inherits Text {
     in property <string> label;
 
     text: root.label;
-    font-size: 12px;
+    font-size: Theme.text-size(12px);
     font-weight: 700;
     color: Theme.text-secondary;
 }
@@ -1151,7 +1152,7 @@ export component SegmentedButton inherits Rectangle {
     Text {
         text: root.text;
         color: !root.enabled ? Theme.text-disabled : root.active ? Theme.text-primary : Theme.text-muted;
-        font-size: 13px;
+        font-size: Theme.text-size(13px);
         font-weight: root.active ? 700 : 600;
         horizontal-alignment: center;
         vertical-alignment: center;
@@ -1194,7 +1195,7 @@ export component CompactCheck inherits Rectangle {
                 visible: root.checked;
                 text: "✓";
                 color: Theme.text-on-accent;
-                font-size: 13px;
+                font-size: Theme.text-size(13px);
                 font-weight: 800;
                 horizontal-alignment: center;
                 vertical-alignment: center;
@@ -1204,7 +1205,7 @@ export component CompactCheck inherits Rectangle {
         Text {
             text: root.text;
             color: root.checked ? Theme.text-primary : Theme.text-muted;
-            font-size: 13px;
+            font-size: Theme.text-size(13px);
             font-weight: root.checked ? 700 : 600;
             vertical-alignment: center;
         }
@@ -1225,6 +1226,10 @@ export component LaunchOptionToggle inherits Rectangle {
     in property <bool> checked;
     // also a setting in the game's options
     in property <bool> in-game;
+    // A step below the other texts: at their size, the longest option names
+    // no longer fit three to a row in a window of the default width.
+    property <length> label-size: Theme.text-size(12px);
+    property <length> badge-size: Theme.text-size(9px);
     property <length> label-left-padding: 38px;
     property <length> label-right-padding: 12px;
     property <length> badge-width: root.in-game ? badge-measurement.preferred-width + 8px : 0px;
@@ -1240,7 +1245,7 @@ export component LaunchOptionToggle inherits Rectangle {
 
     measurement := Text {
         text: root.text;
-        font-size: 13px;
+        font-size: root.label-size;
         font-weight: 700;
         opacity: 0;
     }
@@ -1260,7 +1265,7 @@ export component LaunchOptionToggle inherits Rectangle {
             visible: root.checked;
             text: "✓";
             color: Theme.text-on-accent;
-            font-size: 13px;
+            font-size: Theme.text-size(13px);
             font-weight: 800;
             horizontal-alignment: center;
             vertical-alignment: center;
@@ -1269,7 +1274,7 @@ export component LaunchOptionToggle inherits Rectangle {
 
     badge-measurement := Text {
         text: "IN GAME";
-        font-size: 10px;
+        font-size: root.badge-size;
         font-weight: 700;
         opacity: 0;
     }
@@ -1279,7 +1284,7 @@ export component LaunchOptionToggle inherits Rectangle {
         width: badge-measurement.preferred-width;
         text: "IN GAME";
         color: Theme.text-support;
-        font-size: 10px;
+        font-size: root.badge-size;
         font-weight: 700;
         vertical-alignment: center;
     }
@@ -1289,7 +1294,7 @@ export component LaunchOptionToggle inherits Rectangle {
         width: parent.width - root.label-left-padding - root.label-right-padding - root.badge-width;
         text: root.text;
         color: root.checked ? Theme.text-primary : Theme.text-muted;
-        font-size: 13px;
+        font-size: root.label-size;
         font-weight: root.checked ? 700 : 600;
         vertical-alignment: center;
         overflow: elide;
@@ -1320,7 +1325,7 @@ export component InfoHint inherits Rectangle {
     Text {
         text: "i";
         color: Theme.text-primary;
-        font-size: 12px;
+        font-size: Theme.text-size(12px);
         font-weight: 700;
         horizontal-alignment: center;
         vertical-alignment: center;
@@ -1426,7 +1431,7 @@ export component AppSelect inherits Rectangle {
             horizontal-stretch: 1;
             text: root.model[root.current-index];
             color: Theme.text-primary;
-            font-size: 13px;
+            font-size: Theme.text-size(13px);
             overflow: elide;
             vertical-alignment: center;
         }
@@ -1506,7 +1511,7 @@ export component AppSelect inherits Rectangle {
                             width: parent.width - 16px;
                             text: name;
                             color: index == root.current-index ? Theme.text-primary : Theme.text-body;
-                            font-size: 13px;
+                            font-size: Theme.text-size(13px);
                             overflow: elide;
                             vertical-alignment: center;
                         }
@@ -1543,7 +1548,7 @@ export component NumericTextField inherits Rectangle {
         horizontal-alignment: center;
         vertical-alignment: center;
         color: Theme.text-primary;
-        font-size: 14px;
+        font-size: Theme.text-size(14px);
         font-weight: 700;
     }
 }
@@ -1600,7 +1605,7 @@ export component ModTag inherits Rectangle {
     label := Text {
         text: root.tag.text;
         color: root.tag.kind == ModTagKind.problem ? Theme.text-primary : root.tag.kind == ModTagKind.risk ? Theme.accent-primary-hover : Theme.text-support;
-        font-size: 11px;
+        font-size: Theme.text-size(11px);
         font-weight: 700;
         horizontal-alignment: center;
         vertical-alignment: center;
@@ -1631,7 +1636,7 @@ export component ModAuthor inherits Rectangle {
         if root.author != "" : Text {
             text: root.author;
             color: Theme.text-support;
-            font-size: root.font-size;
+            font-size: Theme.text-size(root.font-size);
             overflow: elide;
             vertical-alignment: center;
         }
@@ -1644,8 +1649,8 @@ export component ModAuthor inherits Rectangle {
                 alignment: center;
 
                 Image {
-                    width: root.font-size;
-                    height: root.font-size;
+                    width: Theme.text-size(root.font-size);
+                    height: Theme.text-size(root.font-size);
                     source: @image-url("icons/github.svg");
                     image-fit: contain;
                     colorize: Theme.text-support;
@@ -1655,7 +1660,7 @@ export component ModAuthor inherits Rectangle {
             Text {
                 text: root.owner;
                 color: Theme.text-support;
-                font-size: root.font-size;
+                font-size: Theme.text-size(root.font-size);
                 overflow: elide;
                 vertical-alignment: center;
             }
@@ -1692,7 +1697,7 @@ component ModDownloads inherits Rectangle {
         Text {
             text: root.text;
             color: Theme.text-support;
-            font-size: 11px;
+            font-size: Theme.text-size(11px);
             vertical-alignment: center;
         }
     }
@@ -1750,7 +1755,7 @@ export component ModCard inherits Rectangle {
                 horizontal-stretch: 0;
                 text: root.name;
                 color: Theme.text-primary;
-                font-size: 14px;
+                font-size: Theme.text-size(14px);
                 font-weight: 800;
                 overflow: elide;
                 vertical-alignment: center;
@@ -1769,7 +1774,7 @@ export component ModCard inherits Rectangle {
                     new-label := Text {
                         text: "NEW";
                         color: Theme.app-background;
-                        font-size: 10px;
+                        font-size: Theme.text-size(10px);
                         font-weight: 800;
                         horizontal-alignment: center;
                         vertical-alignment: center;
@@ -1796,7 +1801,7 @@ export component ModCard inherits Rectangle {
             vertical-stretch: 1;
             text: root.summary;
             color: Theme.text-muted;
-            font-size: 12px;
+            font-size: Theme.text-size(12px);
             wrap: word-wrap;
             overflow: elide;
         }
@@ -1815,7 +1820,7 @@ export component ModCard inherits Rectangle {
             if root.date != "" : Text {
                 text: root.date;
                 color: Theme.text-support;
-                font-size: 11px;
+                font-size: Theme.text-size(11px);
                 vertical-alignment: center;
             }
 
@@ -1843,7 +1848,7 @@ export component ModCard inherits Rectangle {
             Text {
                 text: root.status;
                 color: Theme.accent-warm;
-                font-size: 11px;
+                font-size: Theme.text-size(11px);
                 font-weight: 700;
                 vertical-alignment: center;
             }
@@ -1902,7 +1907,7 @@ export component ModRow inherits Rectangle {
                 Text {
                     text: root.name;
                     color: Theme.text-primary;
-                    font-size: 14px;
+                    font-size: Theme.text-size(14px);
                     font-weight: 800;
                     overflow: elide;
                 }
@@ -1910,7 +1915,7 @@ export component ModRow inherits Rectangle {
                 Text {
                     text: root.version;
                     color: Theme.text-support;
-                    font-size: 12px;
+                    font-size: Theme.text-size(12px);
                     vertical-alignment: center;
                 }
 
@@ -1938,7 +1943,7 @@ export component ModRow inherits Rectangle {
                     horizontal-stretch: 1;
                     text: root.status;
                     color: Theme.accent-warm;
-                    font-size: 11px;
+                    font-size: Theme.text-size(11px);
                     font-weight: 700;
                     vertical-alignment: center;
                 }
@@ -1947,7 +1952,7 @@ export component ModRow inherits Rectangle {
             Text {
                 text: root.summary;
                 color: Theme.text-muted;
-                font-size: 12px;
+                font-size: Theme.text-size(12px);
                 overflow: elide;
             }
         }

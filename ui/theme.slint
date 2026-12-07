@@ -87,6 +87,16 @@ export global Theme {
     // The launcher's text font, bundled, in the spirit of the game's own
     // (Futura). One variable file holds every weight from 100 to 900.
     out property <string> text-font: "Outfit";
+    // How much larger its texts are set than the sizes the UI names. At one
+    // size its lowercase is 14% smaller than the system fonts it replaced
+    // (Noto Sans, Segoe UI), its capitals 5%: this makes up half the
+    // difference, which widens a text by as much and keeps the layouts.
+    out property <float> text-scale: 1.08;
+
+    // A size the UI names for text in `text-font`, scaled, on a whole pixel.
+    public pure function text-size(size: length) -> length {
+        return round(size * self.text-scale / 1px) * 1px;
+    }
 
     // How long a color takes to follow the pointer, and how long what moves
     // or appears takes to settle.

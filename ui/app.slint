@@ -319,7 +319,7 @@ component LogViewer inherits Rectangle {
                     Text {
                         text: root.title;
                         color: Theme.text-secondary;
-                        font-size: 12px;
+                        font-size: Theme.text-size(12px);
                         font-weight: 700;
                         overflow: elide;
                         horizontal-stretch: 1;
@@ -459,7 +459,7 @@ component LogViewer inherits Rectangle {
                 if root.meta != "" : Text {
                     text: root.meta;
                     color: Theme.text-support;
-                    font-size: 12px;
+                    font-size: Theme.text-size(12px);
                     font-weight: 600;
                 }
 
@@ -554,7 +554,7 @@ component LogViewer inherits Rectangle {
                     Text {
                         text: "DRH prints a Haxe iteratee FIXME thousands of times per session. Hidden here by default. The log file is unchanged; Open selected file still shows the raw output.";
                         color: Theme.text-muted;
-                        font-size: 12px;
+                        font-size: Theme.text-size(12px);
                         wrap: word-wrap;
                     }
                 }
@@ -978,7 +978,7 @@ export component AppWindow inherits Window {
                             horizontal-stretch: 1;
                             text: "DRH Launcher";
                             color: Theme.text-title;
-                            font-size: 15px;
+                            font-size: Theme.text-size(15px);
                             font-weight: 800;
                             vertical-alignment: center;
                         }
@@ -987,7 +987,7 @@ export component AppWindow inherits Window {
                     Text {
                         text: "Dungeon Rampage Haxe";
                         color: Theme.text-secondary;
-                        font-size: 11px;
+                        font-size: Theme.text-size(11px);
                         font-weight: 700;
                         wrap: word-wrap;
                     }
@@ -1212,7 +1212,7 @@ export component AppWindow inherits Window {
                                     Text {
                                         text: "DUNGEON RAMPAGE HAXE";
                                         color: Theme.accent-warm;
-                                        font-size: 11px;
+                                        font-size: Theme.text-size(11px);
                                         font-weight: 800;
                                         letter-spacing: 1px;
                                     }
@@ -1220,7 +1220,7 @@ export component AppWindow inherits Window {
                                     Text {
                                         text: root.install-status;
                                         color: Theme.text-title;
-                                        font-size: 22px;
+                                        font-size: Theme.text-size(22px);
                                         font-weight: 800;
                                         overflow: elide;
                                     }
@@ -1228,7 +1228,7 @@ export component AppWindow inherits Window {
                                     Text {
                                         text: root.version-status;
                                         color: Theme.text-secondary;
-                                        font-size: 12px;
+                                        font-size: Theme.text-size(12px);
                                         font-weight: 600;
                                     }
                                 }
@@ -1312,7 +1312,7 @@ export component AppWindow inherits Window {
                                             width: parent.width - 28px;
                                             height: 100%;
                                             text: root.home-support-text;
-                                            font-size: 12px;
+                                            font-size: Theme.text-size(12px);
                                             color: Theme.text-muted;
                                             horizontal-alignment: center;
                                             vertical-alignment: center;
@@ -1445,7 +1445,7 @@ export component AppWindow inherits Window {
                             Text {
                                 horizontal-stretch: 1;
                                 text: root.launcher-update-status;
-                                font-size: 13px;
+                                font-size: Theme.text-size(13px);
                                 color: Theme.text-body;
                                 vertical-alignment: center;
                                 wrap: word-wrap;
@@ -1642,7 +1642,7 @@ export component AppWindow inherits Window {
                                                     ? "Built-in"
                                                     : root.frame-rate-mode == 0 ? "Auto" : root.game-frame-rate + " FPS";
                                                 color: root.frame-rate-supported ? Theme.text-primary : Theme.text-disabled;
-                                                font-size: 13px;
+                                                font-size: Theme.text-size(13px);
                                                 font-weight: 700;
                                                 horizontal-alignment: right;
                                                 vertical-alignment: center;
@@ -1663,7 +1663,7 @@ export component AppWindow inherits Window {
                                                         - self.width / 2;
                                                     text: preset;
                                                     color: Theme.text-support;
-                                                    font-size: 11px;
+                                                    font-size: Theme.text-size(11px);
                                                     horizontal-alignment: center;
                                                 }
                                             }
@@ -1686,21 +1686,21 @@ export component AppWindow inherits Window {
                                         Text {
                                             text: "FPS";
                                             color: Theme.text-body;
-                                            font-size: 13px;
+                                            font-size: Theme.text-size(13px);
                                             vertical-alignment: center;
                                         }
                                     }
 
                                     Text {
                                         text: root.frame-rate-notice;
-                                        font-size: 13px;
+                                        font-size: Theme.text-size(13px);
                                         color: root.frame-rate-mode == 2 && !root.frame-rate-in-game ? Theme.accent-warm : Theme.text-support;
                                         wrap: word-wrap;
                                     }
 
                                     if root.game-frame-rate-error != "" : Text {
                                         text: root.game-frame-rate-error;
-                                        font-size: 13px;
+                                        font-size: Theme.text-size(13px);
                                         color: Theme.accent-primary-hover;
                                         wrap: word-wrap;
                                     }
@@ -1717,7 +1717,7 @@ export component AppWindow inherits Window {
 
                                     if root.pre-launch-command-error != "" : Text {
                                         text: root.pre-launch-command-error;
-                                        font-size: 13px;
+                                        font-size: Theme.text-size(13px);
                                         color: Theme.accent-primary-hover;
                                         wrap: word-wrap;
                                     }
@@ -1798,7 +1798,7 @@ export component AppWindow inherits Window {
                                     if !root.launch-argument-controls-visible || root.launch-options.length == 0 : Text {
                                         text: root.launch-options-empty-text;
                                         color: Theme.text-support;
-                                        font-size: 13px;
+                                        font-size: Theme.text-size(13px);
                                         wrap: word-wrap;
                                     }
 
@@ -1894,7 +1894,7 @@ export component AppWindow inherits Window {
                                     if root.version-history-loading || root.version-history-status != "" : Text {
                                         text: root.version-history-loading ? "Loading releases..." : root.version-history-status;
                                         color: root.version-history-loading ? Theme.text-muted : Theme.text-secondary;
-                                        font-size: 12px;
+                                        font-size: Theme.text-size(12px);
                                         wrap: word-wrap;
                                     }
 
@@ -1939,7 +1939,7 @@ export component AppWindow inherits Window {
                                 if root.selected-version-release-enabled : Text {
                                     text: "Changelog preview may miss some GitHub formatting. Use the button below to see the original release notes.";
                                     color: Theme.text-support;
-                                    font-size: 12px;
+                                    font-size: Theme.text-size(12px);
                                     wrap: word-wrap;
                                 }
 
@@ -2038,7 +2038,7 @@ export component AppWindow inherits Window {
                                 about-mods-label := Text {
                                     text: "About mods";
                                     color: about-mods-touch.has-hover ? Theme.accent-warm : Theme.text-secondary;
-                                    font-size: 12px;
+                                    font-size: Theme.text-size(12px);
                                     font-weight: 700;
                                     horizontal-alignment: right;
                                     vertical-alignment: center;
@@ -2071,7 +2071,7 @@ export component AppWindow inherits Window {
                                     horizontal-stretch: 1;
                                     text: "⚠ " + root.mods-error;
                                     color: Theme.text-primary;
-                                    font-size: 13px;
+                                    font-size: Theme.text-size(13px);
                                     overflow: elide;
                                     vertical-alignment: center;
                                 }
@@ -2135,7 +2135,7 @@ export component AppWindow inherits Window {
                             Text {
                                 text: "Sort";
                                 color: Theme.text-support;
-                                font-size: 12px;
+                                font-size: Theme.text-size(12px);
                                 vertical-alignment: center;
                             }
 
@@ -2152,7 +2152,7 @@ export component AppWindow inherits Window {
                             Text {
                                 text: root.mods-index-status;
                                 color: Theme.text-support;
-                                font-size: 12px;
+                                font-size: Theme.text-size(12px);
                                 vertical-alignment: center;
                             }
 
@@ -2173,14 +2173,14 @@ export component AppWindow inherits Window {
                         if !root.mod-detail-open && root.mods-page == 0 && root.mods-run-text != "" : Text {
                             text: (root.mods-run-warning ? "⚠ " : "") + root.mods-run-text;
                             color: root.mods-run-warning ? Theme.accent-warm : Theme.text-support;
-                            font-size: 13px;
+                            font-size: Theme.text-size(13px);
                             wrap: word-wrap;
                         }
 
                         if !root.mod-detail-open && root.mod-entries.length == 0 : Text {
                             text: root.mod-list-empty-text;
                             color: Theme.text-secondary;
-                            font-size: 13px;
+                            font-size: Theme.text-size(13px);
                             wrap: word-wrap;
                         }
 
@@ -2311,20 +2311,20 @@ export component AppWindow inherits Window {
                                 Text {
                                     text: "by";
                                     color: Theme.text-support;
-                                    font-size: 12px;
+                                    font-size: Theme.text-size(12px);
                                     vertical-alignment: center;
                                 }
 
                                 ModAuthor {
                                     author: root.selected-mod-author;
                                     owner: root.selected-mod-owner;
-                                    font-size: 12px;
+                                    font-size: Theme.text-size(12px);
                                 }
 
                                 if root.selected-mod-stats != "" : Text {
                                     text: "  ·  " + root.selected-mod-stats;
                                     color: Theme.text-support;
-                                    font-size: 12px;
+                                    font-size: Theme.text-size(12px);
                                     vertical-alignment: center;
                                 }
                             }
@@ -2492,7 +2492,7 @@ export component AppWindow inherits Window {
                                         width: parent.width - 20px;
                                         text: item;
                                         color: Theme.text-primary;
-                                        font-size: 14px;
+                                        font-size: Theme.text-size(14px);
                                         vertical-alignment: center;
                                     }
 
@@ -2573,7 +2573,7 @@ export component AppWindow inherits Window {
 
                                         Text {
                                             text: root.linux-integration-path;
-                                            font-size: 13px;
+                                            font-size: Theme.text-size(13px);
                                             color: Theme.text-body;
                                             wrap: word-wrap;
                                         }
@@ -2606,7 +2606,7 @@ export component AppWindow inherits Window {
 
                                         Text {
                                             text: root.install-folder-path;
-                                            font-size: 13px;
+                                            font-size: Theme.text-size(13px);
                                             color: Theme.text-body;
                                             wrap: word-wrap;
                                         }
@@ -2680,7 +2680,7 @@ export component AppWindow inherits Window {
 
                                         if root.download-cache-limit-error != "" : Text {
                                             text: root.download-cache-limit-error;
-                                            font-size: 13px;
+                                            font-size: Theme.text-size(13px);
                                             color: Theme.accent-primary-hover;
                                             wrap: word-wrap;
                                         }
@@ -2702,7 +2702,7 @@ export component AppWindow inherits Window {
 
                                             Text {
                                                 text: root.config-path;
-                                                font-size: 13px;
+                                                font-size: Theme.text-size(13px);
                                                 color: Theme.text-body;
                                                 wrap: word-wrap;
                                             }
@@ -2726,7 +2726,7 @@ export component AppWindow inherits Window {
 
                                             Text {
                                                 text: root.linux-integration-path;
-                                                font-size: 13px;
+                                                font-size: Theme.text-size(13px);
                                                 color: Theme.text-body;
                                                 wrap: word-wrap;
                                             }
@@ -2805,7 +2805,7 @@ export component AppWindow inherits Window {
                             if root.game-log-migration-status != "" : Text {
                                 text: root.game-log-migration-status;
                                 color: Theme.text-muted;
-                                font-size: 12px;
+                                font-size: Theme.text-size(12px);
                                 wrap: word-wrap;
                             }
 
@@ -2951,7 +2951,7 @@ export component AppWindow inherits Window {
 
                                         Text {
                                             text: "Haxe, ax4, and forks of OpenFL, Lime, libhxcpp, SWF, SteamWrap and hxScript. ax4 is my ActionScript 3 to Haxe converter; it also provides DRH's runtime compatibility layer.";
-                                            font-size: 13px;
+                                            font-size: Theme.text-size(13px);
                                             color: Theme.text-body;
                                             wrap: word-wrap;
                                         }
@@ -2992,7 +2992,7 @@ export component AppWindow inherits Window {
 
                                         Text {
                                             text: "DRH Launcher and ax4 are free software under GPL-3.0-or-later and MIT respectively. Original code and modifications created by DRH contributors are also licensed under GPL-3.0-or-later, to the extent that they hold the necessary rights. Material originating from Dungeon Rampage and other third-party components remain governed by their respective rights and licenses.";
-                                            font-size: 13px;
+                                            font-size: Theme.text-size(13px);
                                             color: Theme.text-body;
                                             wrap: word-wrap;
                                         }
@@ -3079,7 +3079,7 @@ export component AppWindow inherits Window {
     info-tooltip-measure := Text {
         visible: false;
         text: root.info-tooltip-text;
-        font-size: 12px;
+        font-size: Theme.text-size(12px);
     }
 
     Rectangle {
@@ -3108,7 +3108,7 @@ export component AppWindow inherits Window {
             width: parent.width - 20px;
             text: root.info-tooltip-text;
             color: Theme.text-body;
-            font-size: 12px;
+            font-size: Theme.text-size(12px);
             wrap: word-wrap;
         }
     }
@@ -3150,7 +3150,7 @@ export component AppWindow inherits Window {
                 width: parent.width - parent.popover-padding * 2;
                 text: "Replace installed version?";
                 color: Theme.text-title;
-                font-size: 14px;
+                font-size: Theme.text-size(14px);
                 font-weight: 800;
             }
 
@@ -3161,7 +3161,7 @@ export component AppWindow inherits Window {
                 height: self.preferred-height;
                 text: root.selected-version-replace-confirmation-text;
                 color: Theme.text-body;
-                font-size: 13px;
+                font-size: Theme.text-size(13px);
                 wrap: word-wrap;
             }
 
@@ -3224,7 +3224,7 @@ export component AppWindow inherits Window {
                 Text {
                     text: "Before you play with mods";
                     color: Theme.text-title;
-                    font-size: 19px;
+                    font-size: Theme.text-size(19px);
                     font-weight: 800;
                 }
 
@@ -3237,7 +3237,7 @@ export component AppWindow inherits Window {
                 ]: Text {
                     text: "• " + point;
                     color: Theme.text-body;
-                    font-size: 14px;
+                    font-size: Theme.text-size(14px);
                     wrap: word-wrap;
                 }
 
@@ -3300,7 +3300,7 @@ export component AppWindow inherits Window {
                 Text {
                     text: "Install a mod from elsewhere";
                     color: Theme.text-title;
-                    font-size: 19px;
+                    font-size: Theme.text-size(19px);
                     font-weight: 800;
                     wrap: word-wrap;
                 }
@@ -3308,7 +3308,7 @@ export component AppWindow inherits Window {
                 Text {
                     text: "No one reviews a mod installed this way: only install one you trust.";
                     color: Theme.text-body;
-                    font-size: 14px;
+                    font-size: Theme.text-size(14px);
                     wrap: word-wrap;
                 }
 
@@ -3318,7 +3318,7 @@ export component AppWindow inherits Window {
                     Text {
                         text: "From the latest release of its GitHub repository:";
                         color: Theme.text-support;
-                        font-size: 13px;
+                        font-size: Theme.text-size(13px);
                         wrap: word-wrap;
                     }
 
@@ -3352,7 +3352,7 @@ export component AppWindow inherits Window {
                     Text {
                         text: "Or from a zip on this computer:";
                         color: Theme.text-support;
-                        font-size: 13px;
+                        font-size: Theme.text-size(13px);
                         wrap: word-wrap;
                     }
 
@@ -3372,14 +3372,14 @@ export component AppWindow inherits Window {
                 if root.mod-elsewhere-working != "" : Text {
                     text: root.mod-elsewhere-working;
                     color: Theme.text-support;
-                    font-size: 13px;
+                    font-size: Theme.text-size(13px);
                     wrap: word-wrap;
                 }
 
                 if root.mod-elsewhere-error != "" : Text {
                     text: "⚠ " + root.mod-elsewhere-error;
                     color: Theme.accent-warm;
-                    font-size: 13px;
+                    font-size: Theme.text-size(13px);
                     wrap: word-wrap;
                 }
 
@@ -3427,7 +3427,7 @@ export component AppWindow inherits Window {
                 Text {
                     text: root.mod-confirm-title;
                     color: Theme.text-title;
-                    font-size: 19px;
+                    font-size: Theme.text-size(19px);
                     font-weight: 800;
                     wrap: word-wrap;
                 }
@@ -3445,7 +3445,7 @@ export component AppWindow inherits Window {
                         Text {
                             text: root.mod-confirm-text;
                             color: Theme.text-body;
-                            font-size: 14px;
+                            font-size: Theme.text-size(14px);
                             wrap: word-wrap;
                         }
                     }
@@ -3503,21 +3503,21 @@ export component AppWindow inherits Window {
                 Text {
                     text: "Quit DRH Launcher?";
                     color: Theme.text-title;
-                    font-size: 19px;
+                    font-size: Theme.text-size(19px);
                     font-weight: 800;
                 }
 
                 Text {
                     text: "Dungeon Rampage Haxe is still running. DRHL will stop the game, then quit.";
                     color: Theme.text-body;
-                    font-size: 14px;
+                    font-size: Theme.text-size(14px);
                     wrap: word-wrap;
                 }
 
                 if root.close-confirmation-error != "" : Text {
                     text: root.close-confirmation-error;
                     color: Theme.accent-warm;
-                    font-size: 13px;
+                    font-size: Theme.text-size(13px);
                     wrap: word-wrap;
                 }
 
@@ -3577,7 +3577,7 @@ export component AppWindow inherits Window {
                         ? "Uninstall DRH Launcher?"
                         : "Install DRH Launcher?";
                     color: Theme.text-title;
-                    font-size: 19px;
+                    font-size: Theme.text-size(19px);
                     font-weight: 800;
                 }
 
@@ -3586,14 +3586,14 @@ export component AppWindow inherits Window {
                         ? "This removes the AppImage and its application-menu entry. Dungeon Rampage Haxe, downloads, settings, and logs are kept."
                         : "DRH Launcher will install itself for your Linux user, add an application-menu entry, and restart.";
                     color: Theme.text-body;
-                    font-size: 14px;
+                    font-size: Theme.text-size(14px);
                     wrap: word-wrap;
                 }
 
                 if root.appimage-dialog-error != "" : Text {
                     text: root.appimage-dialog-error;
                     color: Theme.accent-warm;
-                    font-size: 13px;
+                    font-size: Theme.text-size(13px);
                     wrap: word-wrap;
                 }
 
