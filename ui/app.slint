@@ -38,6 +38,7 @@ import {
     VersionEntryButton,
 } from "components.slint";
 import "../assets/fonts/Hack-Regular.ttf";
+import "../assets/fonts/Outfit-Variable.ttf";
 
 export struct LaunchOptionView {
     name: string,
@@ -883,6 +884,9 @@ export component AppWindow inherits Window {
 
     title: "DRH Launcher";
     icon: @image-url("../assets/icons/app-icon-256.png");
+    // Every text that names no font of its own, for the launcher to look
+    // the same on every system.
+    default-font-family: Theme.text-font;
     preferred-width: 1280px;
     preferred-height: 720px;
     min-width: 720px;

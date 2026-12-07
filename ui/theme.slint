@@ -84,6 +84,10 @@ export global Theme {
     out property <brush> progress-track: #3c2a26;
     out property <brush> progress-fill: @linear-gradient(90deg, #c73325 0%, #f07a37 100%);
 
+    // The launcher's text font, bundled, in the spirit of the game's own
+    // (Futura). One variable file holds every weight from 100 to 900.
+    out property <string> text-font: "Outfit";
+
     // How long a color takes to follow the pointer, and how long what moves
     // or appears takes to settle.
     out property <duration> motion-fast: 120ms;
