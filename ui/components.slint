@@ -621,7 +621,7 @@ export component HomePlayerCount inherits Rectangle {
                     width: 14px;
                     height: 14px;
                     border-radius: 7px;
-                    background: root.live ? Theme.accent-warm : Theme.text-disabled;
+                    background: root.live ? Theme.accent-gold : Theme.text-disabled;
                     opacity: 0.22;
                 }
 
@@ -631,7 +631,7 @@ export component HomePlayerCount inherits Rectangle {
                     width: 6px;
                     height: 6px;
                     border-radius: 3px;
-                    background: root.live ? Theme.accent-warm : Theme.text-disabled;
+                    background: root.live ? Theme.accent-gold : Theme.text-disabled;
                 }
             }
         }
@@ -836,6 +836,7 @@ export component VersionEntryButton inherits Rectangle {
     in property <string> title;
     in property <string> detail;
     in property <string> status;
+    in property <bool> owned;
     in property <bool> active;
     callback clicked();
 
@@ -875,7 +876,7 @@ export component VersionEntryButton inherits Rectangle {
 
         Text {
             text: root.status;
-            color: Theme.accent-warm;
+            color: root.owned ? Theme.accent-gold : Theme.accent-warm;
             font-size: Theme.text-size(11px);
             font-weight: 700;
             vertical-alignment: center;
@@ -1721,6 +1722,7 @@ export component ModCard inherits Rectangle {
     in property <ModTagView> uses;
     in property <[ModTagView]> tags;
     in property <string> status;
+    in property <bool> status-owned;
     in property <string> downloads;
     in property <string> downloads-tip;
     in property <string> date;
@@ -1769,11 +1771,11 @@ export component ModCard inherits Rectangle {
                     width: new-label.preferred-width + 12px;
                     height: 18px;
                     border-radius: 4px;
-                    background: Theme.accent-warm;
+                    background: Theme.accent-gold;
 
                     new-label := Text {
                         text: "NEW";
-                        color: Theme.app-background;
+                        color: Theme.text-on-gold;
                         font-size: Theme.text-size(10px);
                         font-weight: 800;
                         horizontal-alignment: center;
@@ -1847,7 +1849,7 @@ export component ModCard inherits Rectangle {
 
             Text {
                 text: root.status;
-                color: Theme.accent-warm;
+                color: root.status-owned ? Theme.accent-gold : Theme.accent-warm;
                 font-size: Theme.text-size(11px);
                 font-weight: 700;
                 vertical-alignment: center;

@@ -85,6 +85,8 @@ pub(crate) struct HomeViewState {
     pub(crate) install_action_enabled: bool,
     pub(crate) version_status: String,
     pub(crate) home_support_text: String,
+    /// The support text says all is well: up to date, or just installed.
+    pub(crate) support_good: bool,
     /// An install, update, repair or restore is running.
     pub(crate) busy: bool,
     pub(crate) update_check_text: String,
@@ -236,6 +238,7 @@ pub(crate) fn home_view_state(
         install_action_enabled: true,
         version_status: version_status.clone(),
         home_support_text: version_status.clone(),
+        support_good: false,
         busy: false,
         update_check_text: "Check for updates".to_string(),
         update_check_enabled: true,
@@ -341,6 +344,7 @@ fn apply_release_to_home_view_state(
                 }
                 Some(installed_version) => {
                     state.home_support_text = format!("You are up to date: {installed_version}.");
+                    state.support_good = true;
                 }
                 None => {
                     state.home_support_text = format!(
@@ -369,6 +373,7 @@ pub(crate) fn apply_home_view_state(ui: &AppWindow, state: HomeViewState) {
     ui.set_install_action_enabled(state.install_action_enabled);
     ui.set_version_status(state.version_status.into());
     ui.set_home_support_text(state.home_support_text.into());
+    ui.set_home_support_good(state.support_good);
     ui.set_home_busy(state.busy);
     if !state.busy {
         ui.set_home_progress(PROGRESS_UNKNOWN);
@@ -400,6 +405,8 @@ pub(crate) fn set_status_message(ui: &AppWindow, message: HomeMessage) {
         .support_text(&version_text)
         .unwrap_or(version_text.to_string());
     ui.set_home_support_text(text.into());
+    // A passing message is no news of the release.
+    ui.set_home_support_good(false);
 }
 
 fn format_home_error_message(message: &str) -> String {
@@ -540,10 +547,19 @@ mod tests {
             home_view_state_from_cache(&config, HomeActivity::Idle, &HomeMessage::Ready);
         assert_eq!(without_cache.install_action_text, "Play");
 
+        assert!(!without_cache.support_good);
+
+        remember_latest_drh_release(&test_release("V9"));
+        let up_to_date =
+            home_view_state_from_cache(&config, HomeActivity::Idle, &HomeMessage::Ready);
+        assert_eq!(up_to_date.home_support_text, "You are up to date: V9.");
+        assert!(up_to_date.support_good);
+
         remember_latest_drh_release(&test_release("V10"));
         let with_cache =
             home_view_state_from_cache(&config, HomeActivity::Idle, &HomeMessage::Ready);
         assert_eq!(with_cache.install_action_text, "Update");
+        assert!(!with_cache.support_good);
         assert_eq!(
             with_cache.install_status,
             InstallState::UpdateAvailable.status_text()

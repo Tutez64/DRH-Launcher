@@ -277,6 +277,7 @@ fn drh_version_entry_view(
         title: entry.release.version.clone().into(),
         detail: drh_version_entry_detail(entry).into(),
         status: drh_version_status(config, entry, index).into(),
+        owned: drh_version_installed(config, entry),
     }
 }
 
@@ -285,6 +286,7 @@ fn launcher_version_entry_view(release: &RepositoryRelease, index: usize) -> Ver
         title: release.version.clone().into(),
         detail: repository_release_detail(release).into(),
         status: launcher_version_status(release, index).into(),
+        owned: launcher_version_is_current(release),
     }
 }
 
@@ -520,13 +522,7 @@ fn drh_version_status(
     entry: &PlatformReleaseHistoryEntry,
     index: usize,
 ) -> String {
-    if installed_active_release_version(config)
-        .as_deref()
-        .is_some_and(|version| version.trim() == entry.release.version.trim())
-        || restore_previous_release_version(config)
-            .as_deref()
-            .is_some_and(|version| version.trim() == entry.release.version.trim())
-    {
+    if drh_version_installed(config, entry) {
         "Installed".to_string()
     } else if entry.platform_release.is_none() && !entry.manifest_available {
         "Unavailable".to_string()
@@ -539,9 +535,21 @@ fn drh_version_status(
     }
 }
 
+/// The player has this version: the active one, or the one kept to restore.
+fn drh_version_installed(config: &LauncherConfig, entry: &PlatformReleaseHistoryEntry) -> bool {
+    let version = entry.release.version.trim();
+    installed_active_release_version(config).is_some_and(|installed| installed.trim() == version)
+        || restore_previous_release_version(config)
+            .is_some_and(|previous| previous.trim() == version)
+}
+
+/// This launcher is that release.
+fn launcher_version_is_current(release: &RepositoryRelease) -> bool {
+    normalized_version_tag(&release.version) == normalized_version_tag(env!("CARGO_PKG_VERSION"))
+}
+
 fn launcher_version_status(release: &RepositoryRelease, index: usize) -> String {
-    if normalized_version_tag(&release.version) == normalized_version_tag(env!("CARGO_PKG_VERSION"))
-    {
+    if launcher_version_is_current(release) {
         "Current".to_string()
     } else if index == 0 {
         "Latest".to_string()

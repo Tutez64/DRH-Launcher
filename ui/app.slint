@@ -63,6 +63,8 @@ export struct VersionEntryView {
     title: string,
     detail: string,
     status: string,
+    // The version the player has: installed, kept to restore, or running.
+    owned: bool,
 }
 
 export struct ModCardView {
@@ -74,6 +76,8 @@ export struct ModCardView {
     uses: ModTagView,
     tags: [ModTagView],
     status: string,
+    // The status says the player has the mod, with nothing to do about it.
+    status-owned: bool,
     // The index's counts, on a Catalog card: its downloads, what they are
     // in words, and the date the list is sorted on.
     downloads: string,
@@ -571,6 +575,8 @@ export component AppWindow inherits Window {
     in property <string> update-check-text: "Check for updates";
     in property <bool> update-check-enabled: true;
     in property <string> home-support-text;
+    // The support text says all is well: up to date, or just installed.
+    in property <bool> home-support-good;
     // One of the installed game's illustrations, empty without one.
     in property <image> home-art;
     // An install, update, repair or restore is running, and how far its
@@ -1313,7 +1319,7 @@ export component AppWindow inherits Window {
                                             height: 100%;
                                             text: root.home-support-text;
                                             font-size: Theme.text-size(12px);
-                                            color: Theme.text-muted;
+                                            color: root.home-support-good ? Theme.accent-gold : Theme.text-muted;
                                             horizontal-alignment: center;
                                             vertical-alignment: center;
                                             wrap: word-wrap;
@@ -1906,6 +1912,7 @@ export component AppWindow inherits Window {
                                             title: version.title;
                                             detail: version.detail;
                                             status: version.status;
+                                            owned: version.owned;
                                             active: root.selected-drh-version-index == index;
                                             clicked => {
                                                 root.select-drh-version(index);
@@ -1921,6 +1928,7 @@ export component AppWindow inherits Window {
                                             title: version.title;
                                             detail: version.detail;
                                             status: version.status;
+                                            owned: version.owned;
                                             active: root.selected-launcher-version-index == index;
                                             clicked => {
                                                 root.select-launcher-version(index);
@@ -2219,6 +2227,7 @@ export component AppWindow inherits Window {
                                     uses: entry.uses;
                                     tags: entry.tags;
                                     status: entry.status;
+                                    status-owned: entry.status-owned;
                                     downloads: entry.downloads;
                                     downloads-tip: entry.downloads-tip;
                                     date: entry.date;
