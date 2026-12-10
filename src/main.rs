@@ -398,7 +398,7 @@ fn run(startup_notice: Option<String>, confirm_mods: bool) -> Result<(), slint::
             let initial_message = if matches!(install_status.state, InstallState::BrokenInstall) {
                 "Repairing DRH installation...".to_string()
             } else if let Some(release) = &release {
-                format!("Downloading {}...", release.asset.name)
+                format!("Downloading DRH {}...", release.version)
             } else {
                 "Checking GitHub releases...".to_string()
             };
@@ -2514,7 +2514,9 @@ fn download_release_with_progress(
                     ui,
                     config,
                     app_shutting_down,
-                    format_download_progress(&release.asset.name, &progress),
+                    // The version, short enough for Versions' line; the log
+                    // below keeps the archive's name.
+                    format_download_progress(&format!("DRH {}", release.version), &progress),
                     progress_fraction(&progress),
                 );
             }
@@ -3083,13 +3085,15 @@ pub(crate) fn invoke_on_event_loop(
     }
 }
 
-fn format_download_progress(asset_name: &str, progress: &DownloadProgress) -> String {
+/// `subject` is what is downloaded: the version on screen, the archive's
+/// name in the log.
+fn format_download_progress(subject: &str, progress: &DownloadProgress) -> String {
     let downloaded = bytes::format_bytes(progress.downloaded);
     let total = bytes::format_bytes(progress.total);
 
     match progress_percent(progress) {
-        Some(percent) => format!("Downloading {asset_name}: {percent}% ({downloaded} / {total})"),
-        None => format!("Downloading {asset_name}: {downloaded}"),
+        Some(percent) => format!("Downloading {subject}: {percent}% ({downloaded} / {total})"),
+        None => format!("Downloading {subject}: {downloaded}"),
     }
 }
 
@@ -3261,6 +3265,27 @@ mod home_support_text_tests {
     use crate::home_view::{restore_previous_version_available, restore_previous_version_text};
     use crate::install_metadata::{InstalledRelease, InstalledState};
     use tempfile::tempdir;
+
+    #[test]
+    fn download_progress_names_what_is_downloaded() {
+        let mib = 1024 * 1024;
+        let progress = DownloadProgress {
+            downloaded: 70 * mib,
+            total: 100 * mib,
+        };
+        assert_eq!(
+            format_download_progress("DRH V15", &progress),
+            "Downloading DRH V15: 70% (70.0 MiB / 100.0 MiB)"
+        );
+        let unknown = DownloadProgress {
+            downloaded: 3 * mib,
+            total: 0,
+        };
+        assert_eq!(
+            format_download_progress("DRH V15", &unknown),
+            "Downloading DRH V15: 3.0 MiB"
+        );
+    }
 
     #[test]
     fn a_link_opens_web_addresses_only() {
