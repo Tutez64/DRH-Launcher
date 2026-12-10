@@ -32,6 +32,8 @@ import {
     SecondaryButton,
     SegmentedButton,
     SettingsCard,
+    StatusColor,
+    StatusKind,
     SmallLabel,
     StepperButton,
     TabButton,
@@ -63,8 +65,7 @@ export struct VersionEntryView {
     title: string,
     detail: string,
     status: string,
-    // The version the player has: installed, kept to restore, or running.
-    owned: bool,
+    status-kind: StatusKind,
 }
 
 export struct ModCardView {
@@ -76,8 +77,7 @@ export struct ModCardView {
     uses: ModTagView,
     tags: [ModTagView],
     status: string,
-    // The status says the player has the mod, with nothing to do about it.
-    status-owned: bool,
+    status-kind: StatusKind,
     // The index's counts, on a Catalog card: its downloads, what they are
     // in words, and the date the list is sorted on.
     downloads: string,
@@ -575,8 +575,8 @@ export component AppWindow inherits Window {
     in property <string> update-check-text: "Check for updates";
     in property <bool> update-check-enabled: true;
     in property <string> home-support-text;
-    // The support text says all is well: up to date, or just installed.
-    in property <bool> home-support-good;
+    // What the support text says, for its color.
+    in property <StatusKind> home-support-kind;
     // One of the installed game's illustrations, empty without one.
     in property <image> home-art;
     // An install, update, repair or restore is running, and how far its
@@ -1319,7 +1319,9 @@ export component AppWindow inherits Window {
                                             height: 100%;
                                             text: root.home-support-text;
                                             font-size: Theme.text-size(12px);
-                                            color: root.home-support-good ? Theme.accent-gold : Theme.text-muted;
+                                            // Neutral stays brighter than in lists: it is
+                                            // the line Home reads to the player.
+                                            color: root.home-support-kind == StatusKind.neutral ? Theme.text-muted : StatusColor.of(root.home-support-kind);
                                             horizontal-alignment: center;
                                             vertical-alignment: center;
                                             wrap: word-wrap;
@@ -1707,7 +1709,7 @@ export component AppWindow inherits Window {
                                     if root.game-frame-rate-error != "" : Text {
                                         text: root.game-frame-rate-error;
                                         font-size: Theme.text-size(13px);
-                                        color: Theme.accent-primary-hover;
+                                        color: Theme.text-problem;
                                         wrap: word-wrap;
                                     }
                                 }
@@ -1724,7 +1726,7 @@ export component AppWindow inherits Window {
                                     if root.pre-launch-command-error != "" : Text {
                                         text: root.pre-launch-command-error;
                                         font-size: Theme.text-size(13px);
-                                        color: Theme.accent-primary-hover;
+                                        color: Theme.text-problem;
                                         wrap: word-wrap;
                                     }
                                 }
@@ -1899,7 +1901,8 @@ export component AppWindow inherits Window {
 
                                     if root.version-history-loading || root.version-history-status != "" : Text {
                                         text: root.version-history-loading ? "Loading releases..." : root.version-history-status;
-                                        color: root.version-history-loading ? Theme.text-muted : Theme.text-secondary;
+                                        // Once loaded, it only says what failed.
+                                        color: root.version-history-loading ? Theme.text-muted : Theme.text-problem;
                                         font-size: Theme.text-size(12px);
                                         wrap: word-wrap;
                                     }
@@ -1912,7 +1915,7 @@ export component AppWindow inherits Window {
                                             title: version.title;
                                             detail: version.detail;
                                             status: version.status;
-                                            owned: version.owned;
+                                            status-kind: version.status-kind;
                                             active: root.selected-drh-version-index == index;
                                             clicked => {
                                                 root.select-drh-version(index);
@@ -1928,7 +1931,7 @@ export component AppWindow inherits Window {
                                             title: version.title;
                                             detail: version.detail;
                                             status: version.status;
-                                            owned: version.owned;
+                                            status-kind: version.status-kind;
                                             active: root.selected-launcher-version-index == index;
                                             clicked => {
                                                 root.select-launcher-version(index);
@@ -2067,7 +2070,7 @@ export component AppWindow inherits Window {
                             height: 50px;
                             border-radius: 6px;
                             border-width: 1px;
-                            border-color: Theme.accent-warm;
+                            border-color: Theme.text-problem;
                             background: Theme.surface-selected;
 
                             HorizontalLayout {
@@ -2227,7 +2230,7 @@ export component AppWindow inherits Window {
                                     uses: entry.uses;
                                     tags: entry.tags;
                                     status: entry.status;
-                                    status-owned: entry.status-owned;
+                                    status-kind: entry.status-kind;
                                     downloads: entry.downloads;
                                     downloads-tip: entry.downloads-tip;
                                     date: entry.date;
@@ -2690,7 +2693,7 @@ export component AppWindow inherits Window {
                                         if root.download-cache-limit-error != "" : Text {
                                             text: root.download-cache-limit-error;
                                             font-size: Theme.text-size(13px);
-                                            color: Theme.accent-primary-hover;
+                                            color: Theme.text-problem;
                                             wrap: word-wrap;
                                         }
                                     }
@@ -3387,7 +3390,7 @@ export component AppWindow inherits Window {
 
                 if root.mod-elsewhere-error != "" : Text {
                     text: "⚠ " + root.mod-elsewhere-error;
-                    color: Theme.accent-warm;
+                    color: Theme.text-problem;
                     font-size: Theme.text-size(13px);
                     wrap: word-wrap;
                 }
@@ -3525,7 +3528,7 @@ export component AppWindow inherits Window {
 
                 if root.close-confirmation-error != "" : Text {
                     text: root.close-confirmation-error;
-                    color: Theme.accent-warm;
+                    color: Theme.text-problem;
                     font-size: Theme.text-size(13px);
                     wrap: word-wrap;
                 }
@@ -3601,7 +3604,7 @@ export component AppWindow inherits Window {
 
                 if root.appimage-dialog-error != "" : Text {
                     text: root.appimage-dialog-error;
-                    color: Theme.accent-warm;
+                    color: Theme.text-problem;
                     font-size: Theme.text-size(13px);
                     wrap: word-wrap;
                 }

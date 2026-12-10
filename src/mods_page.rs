@@ -26,7 +26,9 @@ use crate::mods::readme;
 use crate::mods::repository;
 use crate::mods::resolve::offered;
 use crate::mods::version::{Version, parse_tags, tag_number};
-use crate::{AppWindow, ModCardView, ModTagKind, ModTagView, atomic_file, log_for_config, paths};
+use crate::{
+    AppWindow, ModCardView, ModTagKind, ModTagView, StatusKind, atomic_file, log_for_config, paths,
+};
 
 /// The `api` the launcher builds on: shown without a `uses` label or warning.
 const OFFICIAL_API_SOURCE: &str = "https://github.com/Tutez64/DRH-Mod-API";
@@ -1598,8 +1600,12 @@ fn installed_rows(page: &Page, tag: Option<u32>) -> Vec<(String, ModCardView)> {
                             .chain(run_tags(page, m))
                             .collect::<Vec<_>>(),
                     )),
+                    status_kind: if status.is_empty() {
+                        StatusKind::Neutral
+                    } else {
+                        StatusKind::Attention
+                    },
                     status: status.into(),
-                    status_owned: false,
                     downloads: SharedString::new(),
                     downloads_tip: SharedString::new(),
                     date: SharedString::new(),
@@ -1651,11 +1657,13 @@ fn catalog_rows(page: &Page, tag: Option<u32>) -> Vec<(String, ModCardView)> {
         .into_iter()
         .map(|(entry, stats)| {
             let installed = page.mods.iter().find(|m| m.id == entry.id);
-            let status = match (&page.working, installed) {
-                (Some((id, doing)), _) if *id == entry.id => doing,
-                (_, Some(m)) if update_for(page, m).is_some() => "Update available",
-                (_, Some(_)) => "Installed",
-                (_, None) => "",
+            let (status, status_kind) = match (&page.working, installed) {
+                (Some((id, doing)), _) if *id == entry.id => (*doing, StatusKind::Attention),
+                (_, Some(m)) if update_for(page, m).is_some() => {
+                    ("Update available", StatusKind::Attention)
+                }
+                (_, Some(_)) => ("Installed", StatusKind::Owned),
+                (_, None) => ("", StatusKind::Neutral),
             };
             let (author, owner) = byline(&entry.author, Some(&entry.source));
             let issues: Vec<Issue> = drh_issue(entry.drh.as_deref(), &entry.uses, tag)
@@ -1686,7 +1694,7 @@ fn catalog_rows(page: &Page, tag: Option<u32>) -> Vec<(String, ModCardView)> {
                     owner: owner.into(),
                     uses: uses_tag(page, &entry.id, &entry.uses).unwrap_or_default(),
                     tags: ModelRc::new(VecModel::from(other_tags(None, &issues))),
-                    status_owned: status == "Installed",
+                    status_kind,
                     status: status.into(),
                     downloads: stats.counts().into(),
                     downloads_tip: stats.downloads_text(&entry.version).into(),

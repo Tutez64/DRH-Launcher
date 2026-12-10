@@ -12,7 +12,7 @@ use crate::home_view::{installed_active_release_version, restore_previous_releas
 use crate::install_state::InstallState;
 use crate::platform::Platform;
 use crate::release_source::ReleaseSource;
-use crate::{AppWindow, VersionEntryView, bytes, diagnostics, log_for_config};
+use crate::{AppWindow, StatusKind, VersionEntryView, bytes, diagnostics, log_for_config};
 use slint::{ComponentHandle, ModelRc, VecModel};
 
 pub(crate) fn start_version_history_refresh(
@@ -273,20 +273,22 @@ fn drh_version_entry_view(
     entry: &PlatformReleaseHistoryEntry,
     index: usize,
 ) -> VersionEntryView {
+    let (status, status_kind) = drh_version_status(config, entry, index);
     VersionEntryView {
         title: entry.release.version.clone().into(),
         detail: drh_version_entry_detail(entry).into(),
-        status: drh_version_status(config, entry, index).into(),
-        owned: drh_version_installed(config, entry),
+        status: status.into(),
+        status_kind,
     }
 }
 
 fn launcher_version_entry_view(release: &RepositoryRelease, index: usize) -> VersionEntryView {
+    let (status, status_kind) = launcher_version_status(release, index);
     VersionEntryView {
         title: release.version.clone().into(),
         detail: repository_release_detail(release).into(),
-        status: launcher_version_status(release, index).into(),
-        owned: launcher_version_is_current(release),
+        status: status.into(),
+        status_kind,
     }
 }
 
@@ -297,7 +299,7 @@ fn apply_selected_drh_version_view(
     pending_version: Option<&str>,
     drh_entries: &[PlatformReleaseHistoryEntry],
 ) {
-    let status = drh_version_status(
+    let (status, _) = drh_version_status(
         config,
         entry,
         drh_history_index(drh_entries, &entry.release.version).unwrap_or(usize::MAX),
@@ -323,7 +325,7 @@ fn apply_selected_drh_version_view(
 }
 
 fn apply_selected_launcher_version_view(ui: &AppWindow, release: &RepositoryRelease, index: usize) {
-    let status = launcher_version_status(release, index);
+    let (status, _) = launcher_version_status(release, index);
 
     ui.set_selected_version_title(release_title(&release.version, &release.name).into());
     ui.set_selected_version_detail(selected_repository_release_detail(release, &status).into());
@@ -517,22 +519,25 @@ fn launcher_release_asset(release: &RepositoryRelease) -> Option<&RepositoryAsse
     })
 }
 
+/// A version's status in the list, and what it says: the player has it,
+/// it is newer than what they have, or nothing to point out.
 fn drh_version_status(
     config: &LauncherConfig,
     entry: &PlatformReleaseHistoryEntry,
     index: usize,
-) -> String {
-    if drh_version_installed(config, entry) {
-        "Installed".to_string()
+) -> (String, StatusKind) {
+    let (status, kind) = if drh_version_installed(config, entry) {
+        ("Installed", StatusKind::Owned)
     } else if entry.platform_release.is_none() && !entry.manifest_available {
-        "Unavailable".to_string()
+        ("Unavailable", StatusKind::Neutral)
     } else if index == 0 {
-        "Latest".to_string()
+        ("Latest", StatusKind::Attention)
     } else if entry.release.prerelease {
-        "Pre-release".to_string()
+        ("Pre-release", StatusKind::Neutral)
     } else {
-        "Older".to_string()
-    }
+        ("Older", StatusKind::Neutral)
+    };
+    (status.to_string(), kind)
 }
 
 /// The player has this version: the active one, or the one kept to restore.
@@ -548,16 +553,17 @@ fn launcher_version_is_current(release: &RepositoryRelease) -> bool {
     normalized_version_tag(&release.version) == normalized_version_tag(env!("CARGO_PKG_VERSION"))
 }
 
-fn launcher_version_status(release: &RepositoryRelease, index: usize) -> String {
-    if launcher_version_is_current(release) {
-        "Current".to_string()
+fn launcher_version_status(release: &RepositoryRelease, index: usize) -> (String, StatusKind) {
+    let (status, kind) = if launcher_version_is_current(release) {
+        ("Current", StatusKind::Owned)
     } else if index == 0 {
-        "Latest".to_string()
+        ("Latest", StatusKind::Attention)
     } else if release.prerelease {
-        "Pre-release".to_string()
+        ("Pre-release", StatusKind::Neutral)
     } else {
-        "Older".to_string()
-    }
+        ("Older", StatusKind::Neutral)
+    };
+    (status.to_string(), kind)
 }
 
 fn selected_drh_version_action(
@@ -748,8 +754,14 @@ mod tests {
         let active_entry = test_history_entry("V7");
         let previous_entry = test_history_entry("V10");
 
-        assert_eq!(drh_version_status(&config, &active_entry, 1), "Installed");
-        assert_eq!(drh_version_status(&config, &previous_entry, 0), "Installed");
+        assert_eq!(
+            drh_version_status(&config, &active_entry, 1),
+            ("Installed".to_string(), StatusKind::Owned)
+        );
+        assert_eq!(
+            drh_version_status(&config, &previous_entry, 0),
+            ("Installed".to_string(), StatusKind::Owned)
+        );
         assert_eq!(
             selected_drh_version_action(&config, &active_entry, None, None),
             ("Installed".to_string(), false, false)

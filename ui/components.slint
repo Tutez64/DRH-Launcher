@@ -621,7 +621,7 @@ export component HomePlayerCount inherits Rectangle {
                     width: 14px;
                     height: 14px;
                     border-radius: 7px;
-                    background: root.live ? Theme.accent-gold : Theme.text-disabled;
+                    background: root.live ? Theme.accent-warm : Theme.text-disabled;
                     opacity: 0.22;
                 }
 
@@ -631,7 +631,7 @@ export component HomePlayerCount inherits Rectangle {
                     width: 6px;
                     height: 6px;
                     border-radius: 3px;
-                    background: root.live ? Theme.accent-gold : Theme.text-disabled;
+                    background: root.live ? Theme.accent-warm : Theme.text-disabled;
                 }
             }
         }
@@ -832,11 +832,26 @@ export component GameSessionButton inherits Rectangle {
     }
 }
 
+// What a status says, which sets its color: the player has it (gold),
+// something is to do or under way (orange), something went wrong (red), or
+// nothing to point out.
+export enum StatusKind { neutral, owned, attention, problem }
+
+// The color of a status of that kind.
+export global StatusColor {
+    public pure function of(kind: StatusKind) -> brush {
+        return kind == StatusKind.owned ? Theme.accent-gold
+            : kind == StatusKind.attention ? Theme.accent-warm
+            : kind == StatusKind.problem ? Theme.text-problem
+            : Theme.text-support;
+    }
+}
+
 export component VersionEntryButton inherits Rectangle {
     in property <string> title;
     in property <string> detail;
     in property <string> status;
-    in property <bool> owned;
+    in property <StatusKind> status-kind;
     in property <bool> active;
     callback clicked();
 
@@ -876,7 +891,7 @@ export component VersionEntryButton inherits Rectangle {
 
         Text {
             text: root.status;
-            color: root.owned ? Theme.accent-gold : Theme.accent-warm;
+            color: StatusColor.of(root.status-kind);
             font-size: Theme.text-size(11px);
             font-weight: 700;
             vertical-alignment: center;
@@ -1722,7 +1737,7 @@ export component ModCard inherits Rectangle {
     in property <ModTagView> uses;
     in property <[ModTagView]> tags;
     in property <string> status;
-    in property <bool> status-owned;
+    in property <StatusKind> status-kind;
     in property <string> downloads;
     in property <string> downloads-tip;
     in property <string> date;
@@ -1771,11 +1786,11 @@ export component ModCard inherits Rectangle {
                     width: new-label.preferred-width + 12px;
                     height: 18px;
                     border-radius: 4px;
-                    background: Theme.accent-gold;
+                    background: Theme.accent-warm;
 
                     new-label := Text {
                         text: "NEW";
-                        color: Theme.text-on-gold;
+                        color: Theme.app-background;
                         font-size: Theme.text-size(10px);
                         font-weight: 800;
                         horizontal-alignment: center;
@@ -1849,7 +1864,7 @@ export component ModCard inherits Rectangle {
 
             Text {
                 text: root.status;
-                color: root.status-owned ? Theme.accent-gold : Theme.accent-warm;
+                color: StatusColor.of(root.status-kind);
                 font-size: Theme.text-size(11px);
                 font-weight: 700;
                 vertical-alignment: center;

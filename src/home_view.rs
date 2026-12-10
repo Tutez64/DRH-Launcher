@@ -9,7 +9,7 @@ use crate::paths;
 use crate::steam_buildid;
 use crate::steam_players;
 use crate::{
-    AppWindow, game_install, install_metadata, release_update_available,
+    AppWindow, StatusKind, game_install, install_metadata, release_update_available,
     rollback_blocked_update_version,
 };
 
@@ -63,6 +63,18 @@ impl HomeMessage {
         }
     }
 
+    /// What its support text says, for its color.
+    fn support_kind(&self) -> StatusKind {
+        match self {
+            Self::Ready | Self::Running | Self::Progress(_) | Self::Stopped | Self::Exited => {
+                StatusKind::Neutral
+            }
+            Self::Installed { .. } => StatusKind::Owned,
+            Self::ConfigWarning(_) | Self::Notice(_) => StatusKind::Attention,
+            Self::Error(_) | Self::UpdateCheckFailed(_) => StatusKind::Problem,
+        }
+    }
+
     fn uses_release_overlay(&self) -> bool {
         matches!(
             self,
@@ -85,8 +97,8 @@ pub(crate) struct HomeViewState {
     pub(crate) install_action_enabled: bool,
     pub(crate) version_status: String,
     pub(crate) home_support_text: String,
-    /// The support text says all is well: up to date, or just installed.
-    pub(crate) support_good: bool,
+    /// What the support text says: up to date, something to do, a problem.
+    pub(crate) support_kind: StatusKind,
     /// An install, update, repair or restore is running.
     pub(crate) busy: bool,
     pub(crate) update_check_text: String,
@@ -238,7 +250,7 @@ pub(crate) fn home_view_state(
         install_action_enabled: true,
         version_status: version_status.clone(),
         home_support_text: version_status.clone(),
-        support_good: false,
+        support_kind: StatusKind::Neutral,
         busy: false,
         update_check_text: "Check for updates".to_string(),
         update_check_enabled: true,
@@ -271,16 +283,19 @@ pub(crate) fn home_view_state(
             .primary_action()
             .to_string();
         state.home_support_text = format_home_error_message(error);
+        state.support_kind = StatusKind::Problem;
         used_overlay = true;
     }
 
     if !used_overlay {
         if let Some(text) = message.support_text(&version_status) {
             state.home_support_text = text;
+            state.support_kind = message.support_kind();
         } else if *message == HomeMessage::Ready
             && let Some(reason) = status.reason.as_deref().filter(|reason| !reason.is_empty())
         {
             state.home_support_text = format_home_error_message(reason);
+            state.support_kind = StatusKind::Problem;
         }
     }
 
@@ -332,6 +347,7 @@ fn apply_release_to_home_view_state(
                         "Update available: installed {installed_version}, latest {}.",
                         release.version
                     );
+                    state.support_kind = StatusKind::Attention;
                 }
                 Some(installed_version)
                     if rollback_blocked_update_version(config).as_deref()
@@ -344,7 +360,7 @@ fn apply_release_to_home_view_state(
                 }
                 Some(installed_version) => {
                     state.home_support_text = format!("You are up to date: {installed_version}.");
-                    state.support_good = true;
+                    state.support_kind = StatusKind::Owned;
                 }
                 None => {
                     state.home_support_text = format!(
@@ -362,6 +378,7 @@ fn apply_release_to_home_view_state(
                 "Latest available version: {}. Repair is required.",
                 release.version
             );
+            state.support_kind = StatusKind::Attention;
         }
         InstallState::UpdateAvailable | InstallState::Updating | InstallState::Playing => {}
     }
@@ -373,7 +390,7 @@ pub(crate) fn apply_home_view_state(ui: &AppWindow, state: HomeViewState) {
     ui.set_install_action_enabled(state.install_action_enabled);
     ui.set_version_status(state.version_status.into());
     ui.set_home_support_text(state.home_support_text.into());
-    ui.set_home_support_good(state.support_good);
+    ui.set_home_support_kind(state.support_kind);
     ui.set_home_busy(state.busy);
     if !state.busy {
         ui.set_home_progress(PROGRESS_UNKNOWN);
@@ -405,8 +422,7 @@ pub(crate) fn set_status_message(ui: &AppWindow, message: HomeMessage) {
         .support_text(&version_text)
         .unwrap_or(version_text.to_string());
     ui.set_home_support_text(text.into());
-    // A passing message is no news of the release.
-    ui.set_home_support_good(false);
+    ui.set_home_support_kind(message.support_kind());
 }
 
 fn format_home_error_message(message: &str) -> String {
@@ -547,19 +563,19 @@ mod tests {
             home_view_state_from_cache(&config, HomeActivity::Idle, &HomeMessage::Ready);
         assert_eq!(without_cache.install_action_text, "Play");
 
-        assert!(!without_cache.support_good);
+        assert_eq!(without_cache.support_kind, StatusKind::Neutral);
 
         remember_latest_drh_release(&test_release("V9"));
         let up_to_date =
             home_view_state_from_cache(&config, HomeActivity::Idle, &HomeMessage::Ready);
         assert_eq!(up_to_date.home_support_text, "You are up to date: V9.");
-        assert!(up_to_date.support_good);
+        assert_eq!(up_to_date.support_kind, StatusKind::Owned);
 
         remember_latest_drh_release(&test_release("V10"));
         let with_cache =
             home_view_state_from_cache(&config, HomeActivity::Idle, &HomeMessage::Ready);
         assert_eq!(with_cache.install_action_text, "Update");
-        assert!(!with_cache.support_good);
+        assert_eq!(with_cache.support_kind, StatusKind::Attention);
         assert_eq!(
             with_cache.install_status,
             InstallState::UpdateAvailable.status_text()
@@ -576,6 +592,7 @@ mod tests {
                 .starts_with("Could not restore previous version")
         );
         assert!(!error_state.home_support_text.contains("Update available"));
+        assert_eq!(error_state.support_kind, StatusKind::Problem);
 
         let failed_check = home_view_state_from_cache(
             &config,
@@ -598,6 +615,7 @@ mod tests {
                 .contains("Could not check GitHub releases")
         );
         assert!(!failed_check.home_support_text.contains("Update available"));
+        assert_eq!(failed_check.support_kind, StatusKind::Problem);
 
         *lock_latest_known_drh_release() = None;
     }

@@ -56,11 +56,13 @@ export global Theme {
     out property <brush> accent-primary-pressed: #9f241c;
     out property <brush> accent-disabled: #5b2723;
     out property <brush> accent-warm: #f07a37;
-    // The game's gold, from the frame of its icon: what the player has and
-    // what is fine (installed, up to date, players online, a mod just added
-    // to the catalog). Orange stays for what wants their attention.
+    // The game's gold, from the frame of its icon: what the player has, in
+    // place (an installed version, a mod they have, a game up to date).
     out property <brush> accent-gold: #f2b64a;
-    out property <brush> text-on-gold: #241605;
+    // What went wrong. Redder than the orange, and apart from it for
+    // color-blind eyes too: errors were once in an orange-red they could
+    // not tell from the accent.
+    out property <brush> text-problem: #ff6b7a;
     out property <brush> focus: #e1502f;
 
     out property <brush> text-primary: #fff1dd;
