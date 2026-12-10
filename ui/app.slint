@@ -7,6 +7,7 @@ import {
     CompactCheck,
     CompactMetricBlock,
     DiscreteSlider,
+    ErrorBanner,
     EqualColumnFlow,
     GameSessionButton,
     GitHubButton,
@@ -619,6 +620,12 @@ export component AppWindow inherits Window {
     in-out property <int> mod-sort;
     in property <bool> mods-busy: false;
     in property <string> mods-error;
+    // The failure of the last action started on a page other than Home, and
+    // that page's number (as `active-page`), -1 for none. `page-error-retry`:
+    // the action can be tried again from the banner.
+    in-out property <string> page-error;
+    in-out property <int> page-error-page: -1;
+    in property <bool> page-error-retry;
     in property <string> mods-run-text;
     in-out property <bool> mods-disclosure-visible: false;
     // Before a first use of mods: Continue goes on with it. Else only read.
@@ -740,7 +747,6 @@ export component AppWindow inherits Window {
     in-out property <int> version-history-page: 0;
     in-out property <int> selected-drh-version-index: -1;
     in-out property <int> selected-launcher-version-index: -1;
-    in property <string> version-history-status;
     in property <bool> version-history-loading: false;
     in property <bool> refresh-version-history-enabled: true;
     in property <string> selected-version-title: "No release selected";
@@ -1560,6 +1566,19 @@ export component AppWindow inherits Window {
                     VerticalLayout {
                         spacing: 16px;
 
+                        if root.page-error-page == 1 && root.page-error != "" : ErrorBanner {
+                            text: root.page-error;
+                            open-logs => {
+                                root.log-source = 0;
+                                root.settings-page = 1;
+                                root.active-page = 4;
+                            }
+                            dismiss => {
+                                root.page-error = "";
+                                root.page-error-page = -1;
+                            }
+                        }
+
                         options-page-scroll := ScrollView {
                             horizontal-stretch: 1;
                             vertical-stretch: 1;
@@ -1880,6 +1899,26 @@ export component AppWindow inherits Window {
                             }
                         }
 
+                        if root.page-error-page == 2 && root.page-error != "" : ErrorBanner {
+                            text: root.page-error;
+                            action-text: root.page-error-retry ? "Retry" : "";
+                            action => {
+                                root.page-error = "";
+                                root.page-error-page = -1;
+                                root.refresh-version-history();
+                            }
+                            open-logs => {
+                                root.log-source = 0;
+                                root.settings-page = 1;
+                                root.active-page = 4;
+                            }
+                            dismiss => {
+                                root.page-error = "";
+                                root.page-error-page = -1;
+                            }
+                        }
+
+
                         HorizontalLayout {
                             spacing: 12px;
                             vertical-stretch: 1;
@@ -1899,10 +1938,9 @@ export component AppWindow inherits Window {
                                         label: root.version-history-page == 0 ? root.drh-version-list-label : root.launcher-version-list-label;
                                     }
 
-                                    if root.version-history-loading || root.version-history-status != "" : Text {
-                                        text: root.version-history-loading ? "Loading releases..." : root.version-history-status;
-                                        // Once loaded, it only says what failed.
-                                        color: root.version-history-loading ? Theme.text-muted : Theme.text-problem;
+                                    if root.version-history-loading : Text {
+                                        text: "Loading releases...";
+                                        color: Theme.text-muted;
                                         font-size: Theme.text-size(12px);
                                         wrap: word-wrap;
                                     }
@@ -2065,51 +2103,30 @@ export component AppWindow inherits Window {
                             }
                         }
 
+                        if root.page-error-page == 3 && root.page-error != "" : ErrorBanner {
+                            text: root.page-error;
+                            open-logs => {
+                                root.log-source = 0;
+                                root.settings-page = 1;
+                                root.active-page = 4;
+                            }
+                            dismiss => {
+                                root.page-error = "";
+                                root.page-error-page = -1;
+                            }
+                        }
+
+
                         // The last action's failure; the log has all of it.
-                        if root.mods-error != "" : Rectangle {
-                            height: 50px;
-                            border-radius: 6px;
-                            border-width: 1px;
-                            border-color: Theme.text-problem;
-                            background: Theme.surface-selected;
-
-                            HorizontalLayout {
-                                padding-left: 12px;
-                                padding-right: 8px;
-                                spacing: 8px;
-
-                                Text {
-                                    horizontal-stretch: 1;
-                                    text: "⚠ " + root.mods-error;
-                                    color: Theme.text-primary;
-                                    font-size: Theme.text-size(13px);
-                                    overflow: elide;
-                                    vertical-alignment: center;
-                                }
-
-                                VerticalLayout {
-                                    alignment: center;
-
-                                    SecondaryButton {
-                                        text: "Open logs";
-                                        clicked => {
-                                            root.log-source = 0;
-                                            root.settings-page = 1;
-                                            root.active-page = 4;
-                                        }
-                                    }
-                                }
-
-                                VerticalLayout {
-                                    alignment: center;
-
-                                    StepperButton {
-                                        text: "✕";
-                                        clicked => {
-                                            root.dismiss-mods-error();
-                                        }
-                                    }
-                                }
+                        if root.mods-error != "" : ErrorBanner {
+                            text: root.mods-error;
+                            open-logs => {
+                                root.log-source = 0;
+                                root.settings-page = 1;
+                                root.active-page = 4;
+                            }
+                            dismiss => {
+                                root.dismiss-mods-error();
                             }
                         }
 
@@ -2564,6 +2581,20 @@ export component AppWindow inherits Window {
                                 }
                             }
                         }
+
+                        if root.page-error-page == 4 && root.page-error != "" : ErrorBanner {
+                            text: root.page-error;
+                            open-logs => {
+                                root.log-source = 0;
+                                root.settings-page = 1;
+                                root.active-page = 4;
+                            }
+                            dismiss => {
+                                root.page-error = "";
+                                root.page-error-page = -1;
+                            }
+                        }
+
 
                         if root.settings-page == 0 : VerticalLayout {
                             spacing: 16px;

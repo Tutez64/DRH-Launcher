@@ -170,6 +170,71 @@ export component StepperButton inherits Rectangle {
     }
 }
 
+// What went wrong with the last action started on a page, at the top of
+// that page: the log has all of it. The text is cut to one line.
+export component ErrorBanner inherits Rectangle {
+    in property <string> text;
+    // A button that tries again, when there is one.
+    in property <string> action-text;
+    callback action();
+    callback open-logs();
+    callback dismiss();
+
+    height: 50px;
+    border-radius: 6px;
+    border-width: 1px;
+    border-color: Theme.text-problem;
+    background: Theme.surface-selected;
+
+    HorizontalLayout {
+        padding-left: 12px;
+        padding-right: 8px;
+        spacing: 8px;
+
+        Text {
+            horizontal-stretch: 1;
+            text: "⚠ " + root.text;
+            color: Theme.text-primary;
+            font-size: Theme.text-size(13px);
+            overflow: elide;
+            vertical-alignment: center;
+        }
+
+        if root.action-text != "" : VerticalLayout {
+            alignment: center;
+
+            SecondaryButton {
+                text: root.action-text;
+                clicked => {
+                    root.action();
+                }
+            }
+        }
+
+        VerticalLayout {
+            alignment: center;
+
+            SecondaryButton {
+                text: "Open logs";
+                clicked => {
+                    root.open-logs();
+                }
+            }
+        }
+
+        VerticalLayout {
+            alignment: center;
+
+            StepperButton {
+                text: "✕";
+                clicked => {
+                    root.dismiss();
+                }
+            }
+        }
+    }
+}
+
 export component DiscreteSlider inherits Rectangle {
     in property <bool> enabled: true;
     in property <float> minimum: 0;

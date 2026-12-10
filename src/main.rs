@@ -71,8 +71,8 @@ use home_notices::apply_home_notices_view;
 use home_view::{
     HomeActivity, HomeMessage, apply_home_view_state, apply_player_count_view,
     apply_updating_home_state, home_view_state, home_view_state_from_cache,
-    installed_active_release_version, refresh_home_state, remember_latest_drh_release,
-    set_download_progress, set_status_message,
+    installed_active_release_version, page, refresh_home_state, remember_latest_drh_release,
+    set_download_progress, set_status_message, show_page_error,
 };
 use install_state::InstallState;
 use installer::{
@@ -491,9 +491,11 @@ fn run(startup_notice: Option<String>, confirm_mods: bool) -> Result<(), slint::
                 Ok(()) => set_status_message(&ui, HomeMessage::Ready),
                 Err(error) => {
                     log_for_config(&config.borrow(), diagnostics::LogLevel::Error, &error);
-                    set_status_message(
+                    show_page_error(
                         &ui,
-                        HomeMessage::error(format!("Could not open application folder: {error}")),
+                        page::SETTINGS,
+                        format!("Could not open application folder: {error}"),
+                        false,
                     );
                 }
             }
@@ -819,9 +821,11 @@ fn run(startup_notice: Option<String>, confirm_mods: bool) -> Result<(), slint::
                 Ok(()) => set_status_message(&ui, HomeMessage::Ready),
                 Err(error) => {
                     log_for_config(&config.borrow(), diagnostics::LogLevel::Error, &error);
-                    set_status_message(
+                    show_page_error(
                         &ui,
-                        HomeMessage::error(format!("Could not open config folder: {error}")),
+                        page::SETTINGS,
+                        format!("Could not open config folder: {error}"),
+                        false,
                     );
                 }
             }
@@ -868,10 +872,6 @@ fn run(startup_notice: Option<String>, confirm_mods: bool) -> Result<(), slint::
                 ui.set_download_cache_limit_error(
                     "Use a non-negative whole number, for example 0, 1, or 3.".into(),
                 );
-                set_status_message(
-                    &ui,
-                    HomeMessage::error("Download cache limit must be a non-negative whole number."),
-                );
                 return;
             };
 
@@ -912,11 +912,13 @@ fn run(startup_notice: Option<String>, confirm_mods: bool) -> Result<(), slint::
                             log_for_config(&config, diagnostics::LogLevel::Error, &error);
                             refresh_settings_view(&ui, &config, "Saved successfully");
                             apply_home_notices_view(&ui, &config);
-                            set_status_message(
+                            show_page_error(
                                 &ui,
-                                HomeMessage::error(format!(
+                                page::SETTINGS,
+                                format!(
                                     "Download cache limit saved, but cache pruning failed: {error}"
-                                )),
+                                ),
+                                false,
                             );
                         }
                         None => {
@@ -929,7 +931,7 @@ fn run(startup_notice: Option<String>, confirm_mods: bool) -> Result<(), slint::
                 Err(error) => {
                     let message = format!("Could not save download cache limit: {error}");
                     log_for_config(&config, diagnostics::LogLevel::Error, &message);
-                    set_status_message(&ui, home_message_from_status(&message));
+                    show_page_error(&ui, page::SETTINGS, message, false);
                 }
             }
         });
@@ -991,8 +993,7 @@ fn run(startup_notice: Option<String>, confirm_mods: bool) -> Result<(), slint::
 
             let pre_launch_command = ui.get_pre_launch_command().trim().to_string();
             if let Err(error) = game_launch::check_pre_launch_command(&pre_launch_command) {
-                ui.set_pre_launch_command_error(error.clone().into());
-                set_status_message(&ui, HomeMessage::error(error));
+                ui.set_pre_launch_command_error(error.into());
                 return;
             }
             ui.set_pre_launch_command_error("".into());
@@ -1002,11 +1003,7 @@ fn run(startup_notice: Option<String>, confirm_mods: bool) -> Result<(), slint::
                 match frame_rate_preference_from_view(&ui, installed_launch_options.as_ref()) {
                     Ok(frame_rate) => frame_rate,
                     Err(error) => {
-                        ui.set_game_frame_rate_error(error.clone().into());
-                        set_status_message(
-                            &ui,
-                            HomeMessage::error(format!("Invalid frame rate: {error}")),
-                        );
+                        ui.set_game_frame_rate_error(error.into());
                         return;
                     }
                 };
@@ -1136,9 +1133,11 @@ fn run(startup_notice: Option<String>, confirm_mods: bool) -> Result<(), slint::
                 }
                 Err(error) => {
                     log_for_config(&config.borrow(), diagnostics::LogLevel::Error, &error);
-                    set_status_message(
+                    show_page_error(
                         &ui,
-                        HomeMessage::error(format!("Could not open install folder: {error}")),
+                        page::SETTINGS,
+                        format!("Could not open install folder: {error}"),
+                        false,
                     )
                 }
             }
@@ -1162,9 +1161,11 @@ fn run(startup_notice: Option<String>, confirm_mods: bool) -> Result<(), slint::
                 }
                 Err(error) => {
                     log_for_config(&config.borrow(), diagnostics::LogLevel::Error, &error);
-                    set_status_message(
+                    show_page_error(
                         &ui,
-                        HomeMessage::error(format!("Could not open logs folder: {error}")),
+                        page::SETTINGS,
+                        format!("Could not open logs folder: {error}"),
+                        false,
                     )
                 }
             }
@@ -1432,7 +1433,7 @@ fn run(startup_notice: Option<String>, confirm_mods: bool) -> Result<(), slint::
             let release_url =
                 selected_version_release_url(&ui, &drh_version_history, &launcher_version_history);
             let Some(release_url) = release_url else {
-                set_status_message(&ui, HomeMessage::error("No release selected."));
+                show_page_error(&ui, page::VERSIONS, "No release selected.", false);
                 return;
             };
 
@@ -1470,19 +1471,21 @@ fn run(startup_notice: Option<String>, confirm_mods: bool) -> Result<(), slint::
             if process_is_running(&game_process) {
                 let message = "Stop DRH before installing another version.";
                 log_for_config(&config.borrow(), diagnostics::LogLevel::Warn, message);
-                set_status_message(&ui, HomeMessage::notice(message));
+                show_page_error(&ui, page::VERSIONS, message, false);
                 return;
             }
 
             let selected = selected_drh_history_entry(&ui, &drh_version_history);
             let Some(selected) = selected else {
-                set_status_message(&ui, HomeMessage::error("No DRH release selected."));
+                show_page_error(&ui, page::VERSIONS, "No DRH release selected.", false);
                 return;
             };
             if selected.platform_release.is_none() && !selected.manifest_available {
-                set_status_message(
+                show_page_error(
                     &ui,
-                    HomeMessage::error("Selected release is not available for this platform."),
+                    page::VERSIONS,
+                    "Selected release is not available for this platform.",
+                    false,
                 );
                 return;
             }
@@ -1517,7 +1520,7 @@ fn run(startup_notice: Option<String>, confirm_mods: bool) -> Result<(), slint::
                     if let Err(error) = config.save() {
                         let message = format!("Could not save configuration: {error}");
                         log_for_config(&config, diagnostics::LogLevel::Error, &message);
-                        set_status_message(&ui, home_message_from_status(&message));
+                        show_page_error(&ui, page::VERSIONS, message, false);
                         return;
                     }
                     refresh_settings_view(&ui, &config, "Save");
@@ -1593,6 +1596,11 @@ fn run(startup_notice: Option<String>, confirm_mods: bool) -> Result<(), slint::
                     finish_install_operation_view(&ui, &event_config, &message);
                     ui.set_refresh_version_history_enabled(true);
                     set_status_message(&ui, home_message_from_status(&message));
+                    // Home says it too, with the game's state; the Versions
+                    // page is where the install was asked for.
+                    if diagnostics::is_operation_error_message(&message) {
+                        show_page_error(&ui, page::VERSIONS, message.clone(), false);
+                    }
                     refresh_version_history_selection(
                         &ui,
                         &event_config,
@@ -1677,7 +1685,7 @@ fn run(startup_notice: Option<String>, confirm_mods: bool) -> Result<(), slint::
                     let message =
                         format!("Could not save Haxe iteratee warning visibility: {error}");
                     log_for_config(&config, diagnostics::LogLevel::Error, &message);
-                    set_status_message(&ui, home_message_from_status(&message));
+                    show_page_error(&ui, page::SETTINGS, message, false);
                 }
                 refresh_log_content(&ui, &config);
             });
@@ -1742,13 +1750,13 @@ fn run(startup_notice: Option<String>, confirm_mods: bool) -> Result<(), slint::
             };
 
             let Some(install_dir) = config.borrow().install_dir.clone() else {
-                set_status_message(&ui, HomeMessage::error("No install directory selected."));
+                show_page_error(&ui, page::SETTINGS, "No install directory selected.", false);
                 return;
             };
             let session_id = ui.get_selected_game_log_id();
             let Some(session_path) = game_logs::path_for_session_id(&install_dir, &session_id)
             else {
-                set_status_message(&ui, HomeMessage::error("No game session selected."));
+                show_page_error(&ui, page::SETTINGS, "No game session selected.", false);
                 return;
             };
 
@@ -1756,7 +1764,7 @@ fn run(startup_notice: Option<String>, confirm_mods: bool) -> Result<(), slint::
                 Ok(path) => path,
                 Err(error) => {
                     log_for_config(&config.borrow(), diagnostics::LogLevel::Error, &error);
-                    set_status_message(&ui, HomeMessage::error(&error));
+                    show_page_error(&ui, page::SETTINGS, error, false);
                     return;
                 }
             };
@@ -1765,7 +1773,7 @@ fn run(startup_notice: Option<String>, confirm_mods: bool) -> Result<(), slint::
                 Ok(()) => set_status_message(&ui, HomeMessage::Ready),
                 Err(error) => {
                     log_for_config(&config.borrow(), diagnostics::LogLevel::Error, &error);
-                    set_status_message(&ui, HomeMessage::error(&error));
+                    show_page_error(&ui, page::SETTINGS, error, false);
                 }
             }
         });
@@ -3176,7 +3184,7 @@ fn open_external_link_from_ui(ui: &AppWindow, config: &LauncherConfig, label: &s
     if !is_web_url(url) {
         let message = format!("{label} link not opened: {url} is not a web address.");
         log_for_config(config, diagnostics::LogLevel::Warn, &message);
-        set_status_message(ui, HomeMessage::error(message));
+        report_link_error(ui, message);
         return;
     }
     match open_url(url) {
@@ -3191,8 +3199,16 @@ fn open_external_link_from_ui(ui: &AppWindow, config: &LauncherConfig, label: &s
         Err(error) => {
             let message = format!("Could not open {label} link: {error}");
             log_for_config(config, diagnostics::LogLevel::Error, &message);
-            set_status_message(ui, HomeMessage::error(message));
+            report_link_error(ui, message);
         }
+    }
+}
+
+/// A link failed: on the page it was clicked on, Home's line or a banner.
+fn report_link_error(ui: &AppWindow, message: String) {
+    match ui.get_active_page() {
+        page::HOME => set_status_message(ui, HomeMessage::error(message)),
+        clicked_on => show_page_error(ui, clicked_on, message, false),
     }
 }
 

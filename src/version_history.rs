@@ -8,7 +8,10 @@ use crate::github_releases::{
     discover_latest_platform_release, discover_platform_release_history,
     discover_repository_release_history,
 };
-use crate::home_view::{installed_active_release_version, restore_previous_release_version};
+use crate::home_view::{
+    clear_page_error, installed_active_release_version, page, restore_previous_release_version,
+    show_page_error,
+};
 use crate::install_state::InstallState;
 use crate::platform::Platform;
 use crate::release_source::ReleaseSource;
@@ -31,7 +34,7 @@ pub(crate) fn start_version_history_refresh(
     );
     ui.set_refresh_version_history_enabled(false);
     ui.set_version_history_loading(true);
-    ui.set_version_history_status("".into());
+    clear_page_error(ui, page::VERSIONS);
     ui.set_selected_version_action_enabled(false);
 
     let ui = ui.as_weak();
@@ -113,7 +116,9 @@ pub(crate) fn start_version_history_refresh(
                 .lock()
                 .expect("pending DRH version install lock poisoned")
                 .take();
-            ui.set_version_history_status(status.into());
+            if !status.is_empty() {
+                show_page_error(&ui, page::VERSIONS, status, true);
+            }
             ui.set_version_history_loading(false);
             ui.set_refresh_version_history_enabled(true);
             refresh_version_history_selection(

@@ -405,6 +405,30 @@ pub(crate) fn apply_home_view_state(ui: &AppWindow, state: HomeViewState) {
     ui.set_reinstall_current_text(state.reinstall_current_text.into());
 }
 
+/// The pages, as the UI's `active-page` numbers them.
+pub(crate) mod page {
+    pub(crate) const HOME: i32 = 0;
+    pub(crate) const VERSIONS: i32 = 2;
+    pub(crate) const SETTINGS: i32 = 4;
+}
+
+/// Shows what went wrong with an action at the top of the page it was started
+/// on, where the player still is. `retry`: the banner offers to try again.
+/// Home's own actions report on its line instead.
+pub(crate) fn show_page_error(ui: &AppWindow, page: i32, message: impl Into<String>, retry: bool) {
+    ui.set_page_error(message.into().into());
+    ui.set_page_error_page(page);
+    ui.set_page_error_retry(retry);
+}
+
+/// Takes down the page's banner, once what failed went through.
+pub(crate) fn clear_page_error(ui: &AppWindow, page: i32) {
+    if ui.get_page_error_page() == page {
+        ui.set_page_error("".into());
+        ui.set_page_error_page(-1);
+    }
+}
+
 /// What the bar of a running operation shows outside a download: that it
 /// runs, and not how far it is.
 const PROGRESS_UNKNOWN: f32 = -1.0;

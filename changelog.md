@@ -14,6 +14,7 @@ In each section, what matters to the most players comes first. What only people 
 
 ### Fixed
 
+- What goes wrong on Versions, Settings or Options shows at the top of that page, in a banner with the button to open the logs, as on Mods, and on Versions one to try again: it only showed on Home, out of sight. Versions' failure to load releases was a line in the list, and the failure of an install started from it only showed on Home. A link that cannot be opened says so on the page it was clicked on. A field's error stays under the field, and is no longer repeated on Home.
 - On Windows, the pre-launch command and the extra arguments keep their backslashes, as in `C:\Tools\wrapper.exe`: they were read as escapes and dropped, so a path only worked written with `/`. As on Windows itself, only backslashes before a quote escape it.
 - An extra argument holding an apostrophe, such as `it's`, is read back as it was saved: it opened a quote that never closed, and Options refused to save again.
 
