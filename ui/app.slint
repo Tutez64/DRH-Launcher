@@ -2015,10 +2015,45 @@ export component AppWindow inherits Window {
 
                                 HorizontalLayout {
                                     spacing: 10px;
-                                    alignment: end;
                                     vertical-stretch: 0;
 
+                                    // What fills the room left of the buttons: the
+                                    // install's progress, or nothing.
+                                    if !root.home-busy : Rectangle {
+                                        horizontal-stretch: 1;
+                                    }
+
+                                    // An install, update, repair or restore under way,
+                                    // from here or from Home: what Home shows of it, for
+                                    // the buttons wait for it.
+                                    if root.home-busy : VerticalLayout {
+                                        horizontal-stretch: 1;
+                                        alignment: center;
+                                        spacing: 6px;
+
+                                        Text {
+                                            text: root.home-support-text;
+                                            color: Theme.text-muted;
+                                            font-size: Theme.text-size(12px);
+                                            overflow: elide;
+                                        }
+
+                                        // Rounded at its ends: the bar itself is square.
+                                        Rectangle {
+                                            height: 4px;
+                                            clip: true;
+                                            border-radius: 2px;
+
+                                            ProgressBar {
+                                                x: 0px;
+                                                width: parent.width;
+                                                progress: root.home-progress;
+                                            }
+                                        }
+                                    }
+
                                     SecondaryButton {
+                                        horizontal-stretch: 0;
                                         text: "Open on GitHub";
                                         enabled: root.selected-version-release-enabled;
                                         clicked => {
@@ -2027,6 +2062,7 @@ export component AppWindow inherits Window {
                                     }
 
                                     if root.version-history-page == 0 : replace-version-button := SecondaryButton {
+                                        horizontal-stretch: 0;
                                         text: root.selected-version-action-text;
                                         enabled: root.selected-version-action-enabled;
                                         active: root.selected-version-replace-confirmation-visible;

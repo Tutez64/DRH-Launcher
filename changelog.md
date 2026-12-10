@@ -7,6 +7,7 @@ In each section, what matters to the most players comes first. What only people 
 - The launcher's text uses its own font, Outfit, close to the one the game's interface uses: it looks the same on Windows, Linux and macOS.
 - Home shows the game's battle scene behind its panel once DRH is installed. The launcher reads it from the installed game, and ships none of the game's art itself.
 - Home shows a progress bar while DRH is installed, updated, repaired or restored: it fills with the download, and runs along while the archive is checked and extracted.
+- Versions shows that progress too, by its buttons, wherever the install was started: they wait for it.
 - The main button of Home stands out more, and the sidebar has an icon for each page and marks the open one with a marker that slides to it.
 - Buttons, pages, menus and dialogs fade from one state to the next in place of switching at once.
 - Each status says what it means by its color: gold, from the frame of the game's icon, for what you have (an installed version, a mod of the Catalog you have, Home's "You are up to date"), orange for something to do or under way (a newer version, an update), red for what went wrong, gray for the rest ("Older", "Pre-release", "Unavailable"). Home's line under the main button follows it, and every error reads in the same red, which color-blind eyes also tell from the orange.
