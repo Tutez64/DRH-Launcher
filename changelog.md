@@ -2,6 +2,10 @@ Working changelog for the next release. Update it as work lands.
 At tag time, copy these sections into the GitHub release notes under `Changelog`.
 In each section, what matters to the most players comes first. What only people making mods will use goes under `For modders`.
 
+### Added
+
+- The pre-launch command can set environment variables for DRH, written `NAME=value` before the program as in a shell, such as `DRH_RENDER_THREADS=1 prime-run`, or alone, such as `DRH_RENDER_THREADS=1`, to start DRH directly with them. The game's log shows them at the start of its command.
+
 ### Improved
 
 - Titles, and the main button of Home, use the launcher's own font, in the spirit of the game's: they look the same on Windows, Linux and macOS. Home's status and its main button are in capitals, as the game's titles are.

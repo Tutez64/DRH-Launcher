@@ -205,7 +205,7 @@ pub fn launch_game_with_options(
     let executable = find_game_executable(&game_dir)?;
     let launch_executable = resolve_launch_executable(&executable)?;
 
-    let pre_launch_command = parse_command_line(&config.pre_launch_command)
+    let pre_launch = parse_pre_launch_command(&config.pre_launch_command)
         .map_err(|error| format!("Could not parse pre-launch command: {error}"))?;
     let game_args = game_args(config, launch_options, install_dir);
     let own_mods_dir = library::names_mods_dir(&config.effective_game_args(launch_options));
@@ -214,9 +214,9 @@ pub fn launch_game_with_options(
     }
     let with_mods = !own_mods_dir && library::names_mods_dir(&game_args);
 
-    let mut command = if !pre_launch_command.is_empty() {
-        let mut command = Command::new(&pre_launch_command[0]);
-        command.args(&pre_launch_command[1..]);
+    let mut command = if let Some((program, args)) = pre_launch.program.split_first() {
+        let mut command = Command::new(program);
+        command.args(args);
         command.arg(&launch_executable);
         command.args(&game_args);
         command
@@ -243,12 +243,14 @@ pub fn launch_game_with_options(
 
     command.current_dir(&game_dir);
     configure_game_process_environment(&mut command, &launch_executable);
+    // After the launcher's own: what the player sets wins.
+    command.envs(pre_launch.env.iter().map(|(name, value)| (name, value)));
     configure_game_process_group(&mut command);
     command.stdout(Stdio::from(log_file));
     command.stderr(Stdio::from(stderr_file));
     let child = command.spawn().map_err(|error| {
         let _ = game_logs::finish(&session_log, &format!("Launch failed: {error}"));
-        match pre_launch_command.first() {
+        match pre_launch.program.first() {
             // The game's own executable was found above: what is missing is the wrapper.
             Some(program) if error.kind() == std::io::ErrorKind::NotFound => format!(
                 "Could not launch DRH. {}",
@@ -373,25 +375,55 @@ pub fn launch_command_summary_with_options(
     let game_dir = paths::game_dir(install_dir);
     let executable = find_game_executable(&game_dir)?;
     let launch_executable = resolve_launch_executable(&executable)?;
-    let pre_launch_command = parse_command_line(&config.pre_launch_command)
+    let pre_launch = parse_pre_launch_command(&config.pre_launch_command)
         .map_err(|error| format!("Could not parse pre-launch command: {error}"))?;
     let game_args = game_args(config, launch_options, install_dir);
 
-    let mut parts = Vec::new();
-    if !pre_launch_command.is_empty() {
-        parts.extend(pre_launch_command);
-        parts.push(launch_executable.display().to_string());
-        parts.extend(game_args);
-    } else {
-        parts.push(launch_executable.display().to_string());
-        parts.extend(game_args);
-    }
-
-    Ok(parts
+    let assignments = pre_launch
+        .env
+        .iter()
+        .map(|(name, value)| format!("{name}={}", quote_command_part(value)));
+    let command = pre_launch
+        .program
         .into_iter()
-        .map(|part| quote_command_part(&part))
-        .collect::<Vec<_>>()
-        .join(" "))
+        .chain([launch_executable.display().to_string()])
+        .chain(game_args)
+        .map(|part| quote_command_part(&part));
+
+    Ok(assignments.chain(command).collect::<Vec<_>>().join(" "))
+}
+
+/// A pre-launch command as Options holds it: environment variables for DRH,
+/// written `NAME=value` first as in a shell, then the program that starts
+/// DRH, if any, with its arguments.
+#[derive(Debug, PartialEq, Eq)]
+struct PreLaunchCommand {
+    env: Vec<(String, String)>,
+    program: Vec<String>,
+}
+
+fn parse_pre_launch_command(input: &str) -> Result<PreLaunchCommand, String> {
+    let mut words = parse_command_line(input)?.into_iter().peekable();
+    let mut env = Vec::new();
+    while let Some(assignment) = words.next_if(|word| env_assignment(word).is_some()) {
+        let (name, value) = env_assignment(&assignment).expect("checked by next_if");
+        env.push((name.to_string(), value.to_string()));
+    }
+    Ok(PreLaunchCommand {
+        env,
+        program: words.collect(),
+    })
+}
+
+/// `NAME=value`, where the name is a shell's: a letter or `_`, then letters,
+/// digits or `_`.
+fn env_assignment(word: &str) -> Option<(&str, &str)> {
+    let (name, value) = word.split_once('=')?;
+    let mut chars = name.chars();
+    let first = chars.next()?;
+    let valid = (first.is_ascii_alphabetic() || first == '_')
+        && chars.all(|ch| ch.is_ascii_alphanumeric() || ch == '_');
+    valid.then_some((name, value))
 }
 
 /// Splits a command line typed in Options. Quotes, single or double, group
@@ -457,9 +489,9 @@ pub(crate) fn parse_command_line_for(input: &str, windows: bool) -> Result<Vec<S
 /// Refuses a pre-launch command that cannot start: one that does not parse,
 /// or whose program is neither a file nor found where launching looks for it.
 pub fn check_pre_launch_command(input: &str) -> Result<(), String> {
-    let command = parse_command_line(input)
+    let command = parse_pre_launch_command(input)
         .map_err(|error| format!("Could not read the pre-launch command: {error}."))?;
-    let Some(program) = command.first() else {
+    let Some(program) = command.program.first() else {
         return Ok(());
     };
     if find_program(program).is_some() {
@@ -471,7 +503,7 @@ pub fn check_pre_launch_command(input: &str) -> Result<(), String> {
 
 fn pre_launch_program_not_found(program: &str) -> String {
     format!(
-        "The pre-launch command's program `{program}` was not found. That command runs a program that starts DRH, such as prime-run: clear it in Options to start DRH directly."
+        "The pre-launch command's program `{program}` was not found. That command runs a program that starts DRH, such as prime-run, after the variables written `NAME=value` before it: remove the program in Options to start DRH directly."
     )
 }
 
@@ -655,6 +687,68 @@ mod tests {
         let args = parse_command_line_for(r#"a\ b "c\"d" e\\f"#, false).unwrap();
 
         assert_eq!(args, ["a b", r#"c"d"#, r"e\f"]);
+    }
+
+    #[test]
+    fn reads_environment_variables_before_the_pre_launch_program() {
+        let command =
+            parse_pre_launch_command("DRH_RENDER_THREADS=1 _X2='a b' EMPTY= prime-run A=1")
+                .unwrap();
+
+        assert_eq!(
+            command,
+            PreLaunchCommand {
+                env: vec![
+                    ("DRH_RENDER_THREADS".to_string(), "1".to_string()),
+                    ("_X2".to_string(), "a b".to_string()),
+                    ("EMPTY".to_string(), String::new()),
+                ],
+                program: vec!["prime-run".to_string(), "A=1".to_string()],
+            }
+        );
+    }
+
+    #[test]
+    fn reads_a_word_that_is_not_a_variable_name_as_the_program() {
+        for word in ["=1", "2X=1", "A-B=1", "prime-run"] {
+            let command = parse_pre_launch_command(word).unwrap();
+
+            assert!(command.env.is_empty(), "{word}");
+            assert_eq!(command.program, [word]);
+        }
+    }
+
+    #[test]
+    fn accepts_a_pre_launch_command_of_environment_variables_only() {
+        assert_eq!(check_pre_launch_command("DRH_RENDER_THREADS=1"), Ok(()));
+    }
+
+    #[test]
+    fn checks_the_program_after_the_environment_variables() {
+        let error =
+            check_pre_launch_command("DRH_RENDER_THREADS=1 drhl-no-such-program").unwrap_err();
+
+        assert!(error.contains("`drhl-no-such-program`"), "{error}");
+    }
+
+    #[test]
+    fn launch_command_summary_starts_with_the_environment_variables() {
+        let temp = tempdir().unwrap();
+        let game_dir = paths::game_dir(temp.path());
+        fs::create_dir_all(&game_dir).unwrap();
+        create_executable(&game_dir.join(game_executable_names()[0]));
+        let config = LauncherConfig {
+            install_dir: Some(temp.path().to_path_buf()),
+            pre_launch_command: "DRH_RENDER_THREADS=1 NAME='Player One' prime-run".to_string(),
+            ..LauncherConfig::default()
+        };
+
+        let summary = launch_command_summary_with_options(&config, None).unwrap();
+
+        assert!(
+            summary.starts_with("DRH_RENDER_THREADS=1 NAME='Player One' prime-run "),
+            "{summary}"
+        );
     }
 
     #[test]
@@ -849,6 +943,45 @@ mod tests {
         assert!(contents.contains("stdout line"));
         assert!(contents.contains("stderr line"));
         assert!(contents.contains("Version: V-test"));
+    }
+
+    #[test]
+    #[cfg(target_os = "linux")]
+    fn sets_the_pre_launch_command_environment_for_the_game() {
+        use std::os::unix::fs::PermissionsExt;
+
+        let temp = tempdir().unwrap();
+        let game_dir = paths::game_dir(temp.path());
+        fs::create_dir_all(&game_dir).unwrap();
+        let executable = game_dir.join(game_executable_names()[0]);
+        fs::write(
+            &executable,
+            "#!/bin/sh\nprintf 'threads=%s name=%s\\n' \"$DRHL_TEST_THREADS\" \"$DRHL_TEST_NAME\"\n",
+        )
+        .unwrap();
+        fs::set_permissions(&executable, fs::Permissions::from_mode(0o755)).unwrap();
+
+        for pre_launch_command in [
+            "DRHL_TEST_THREADS=1 DRHL_TEST_NAME='Player One'",
+            "DRHL_TEST_THREADS=1 DRHL_TEST_NAME='Player One' env",
+        ] {
+            let config = LauncherConfig {
+                install_dir: Some(temp.path().to_path_buf()),
+                pre_launch_command: pre_launch_command.to_string(),
+                ..LauncherConfig::default()
+            };
+
+            let mut game = launch_game_with_options(&config, None, None).unwrap();
+            let status = game.wait().unwrap();
+            let log_path = game_logs::finish(&game.session_log, "done").unwrap();
+            let contents = game_logs::read(&log_path).unwrap();
+
+            assert!(status.success());
+            assert!(
+                contents.contains("threads=1 name=Player One"),
+                "{pre_launch_command}: {contents}"
+            );
+        }
     }
 
     #[test]
