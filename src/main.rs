@@ -31,6 +31,7 @@ mod mods_page;
 mod paths;
 mod platform;
 mod play_mode;
+mod preview;
 mod release_manifest;
 mod release_source;
 mod steam_buildid;
@@ -70,9 +71,10 @@ use github_releases::{
 use home_notices::apply_home_notices_view;
 use home_view::{
     HomeActivity, HomeMessage, apply_home_view_state, apply_player_count_view,
-    apply_updating_home_state, home_view_state, home_view_state_from_cache,
-    installed_active_release_version, page, refresh_home_state, remember_latest_drh_release,
-    set_download_progress, set_status_message, show_page_error,
+    apply_updating_home_state, forget_latest_drh_release, home_view_state,
+    home_view_state_from_cache, installed_active_release_version, page, refresh_home_state,
+    remember_latest_drh_release, restore_previous_release_version,
+    restore_previous_version_available, set_download_progress, set_status_message, show_page_error,
 };
 use install_state::InstallState;
 use installer::{
@@ -392,6 +394,28 @@ fn run(startup_notice: Option<String>, confirm_mods: bool) -> Result<(), slint::
                         refresh_home_state(&ui, &config, HomeMessage::error(&error));
                     }
                 }
+                return;
+            }
+
+            // The update goes to the version kept to restore, as it does for
+            // a player going back to the release they had before turning
+            // previews off: swapping the two is that update, with nothing to
+            // download.
+            if matches!(
+                install_status.state,
+                InstallState::Installed | InstallState::LaunchableButMaybeOutdated
+            ) && let Some(release) = &release
+                && restore_previous_release_version(&config)
+                    .is_some_and(|previous| previous.trim() == release.version.trim())
+                && restore_previous_version_available(&config)
+            {
+                // Once the configuration is no longer borrowed.
+                let weak = ui.as_weak();
+                Timer::single_shot(Duration::ZERO, move || {
+                    if let Some(ui) = weak.upgrade() {
+                        ui.invoke_restore_previous_version();
+                    }
+                });
                 return;
             }
 
@@ -863,6 +887,7 @@ fn run(startup_notice: Option<String>, confirm_mods: bool) -> Result<(), slint::
     {
         let ui = ui.as_weak();
         let config = Rc::clone(&config);
+        let latest_release = Arc::clone(&latest_release);
         ui.unwrap().on_save_general_settings(move || {
             let Some(ui) = ui.upgrade() else {
                 return;
@@ -884,6 +909,8 @@ fn run(startup_notice: Option<String>, confirm_mods: bool) -> Result<(), slint::
                 config.start_steam_offer_answered = true;
                 home_notices::withdraw_steam_auto_start_offer();
             }
+            let previews_changed = config.drh_previews != ui.get_drh_previews();
+            config.drh_previews = ui.get_drh_previews();
             match config.save() {
                 Ok(()) => {
                     log_for_config(
@@ -891,6 +918,31 @@ fn run(startup_notice: Option<String>, confirm_mods: bool) -> Result<(), slint::
                         diagnostics::LogLevel::Info,
                         &format!("Download cache limit saved: {limit}."),
                     );
+                    if previews_changed {
+                        log_for_config(
+                            &config,
+                            diagnostics::LogLevel::Info,
+                            if config.drh_previews {
+                                "DRH previews turned on."
+                            } else {
+                                "DRH previews turned off."
+                            },
+                        );
+                        // Found for the other choice: it no longer says
+                        // what Home offers.
+                        latest_release
+                            .lock()
+                            .expect("latest release lock poisoned")
+                            .take();
+                        forget_latest_drh_release();
+                        // Once the configuration is no longer borrowed.
+                        let weak = ui.as_weak();
+                        Timer::single_shot(Duration::ZERO, move || {
+                            if let Some(ui) = weak.upgrade() {
+                                ui.invoke_check_updates();
+                            }
+                        });
+                    }
                     let prune_result = config
                         .install_dir
                         .as_deref()
@@ -1559,8 +1611,11 @@ fn run(startup_notice: Option<String>, confirm_mods: bool) -> Result<(), slint::
             let pending_drh_version_install = Arc::clone(&pending_drh_version_install);
             let app_shutting_down = Arc::clone(&app_shutting_down);
             thread::spawn(move || {
-                let latest_version =
-                    latest_drh_release_version_for_update_block(&latest_release, &release_source);
+                let latest_version = latest_drh_release_version_for_update_block(
+                    &latest_release,
+                    &release_source,
+                    config_snapshot.drh_previews,
+                );
                 let message = match discover_platform_release_by_tag_for_install(
                     &release_source,
                     Platform::current(),
@@ -2221,26 +2276,47 @@ fn install_latest_release(
     } = request;
     let release = match release {
         Some(release) if release.metadata_source == ReleaseMetadataSource::Manifest => Ok(release),
-        _ => discover_latest_platform_release_for_install(release_source, Platform::current()),
+        _ => discover_latest_platform_release_for_install(
+            release_source,
+            Platform::current(),
+            config.drh_previews,
+        ),
     };
 
     match release {
-        Ok(release) => install_platform_release(
-            ui,
-            install_dir,
-            config,
-            app_shutting_down,
-            release_source,
-            InstallPlatformReleaseRequest {
-                latest_release: Some(latest_release),
-                release,
-                repair_current,
-                preserve_previous: false,
-                blocked_update_version: None,
-            },
-        ),
+        Ok(release) => {
+            let preserve_previous = !repair_current && keeps_release_to_restore(config, &release);
+            install_platform_release(
+                ui,
+                install_dir,
+                config,
+                app_shutting_down,
+                release_source,
+                InstallPlatformReleaseRequest {
+                    latest_release: Some(latest_release),
+                    release,
+                    repair_current,
+                    preserve_previous,
+                    blocked_update_version: None,
+                },
+            )
+        }
         Err(error) => error,
     }
+}
+
+/// Installing `release` keeps the version to restore where it is: the
+/// release a player had before a preview, while they go from one preview to
+/// the next.
+fn keeps_release_to_restore(config: &LauncherConfig, release: &PlatformRelease) -> bool {
+    let (Some(active), Some(previous)) = (
+        installed_active_release_version(config),
+        restore_previous_release_version(config),
+    ) else {
+        return false;
+    };
+    restore_previous_version_available(config)
+        && preview::keeps_previous(&active, &previous, &release.version)
 }
 
 struct InstallLatestReleaseRequest {
@@ -2888,7 +2964,8 @@ fn start_release_check(
     let ui = ui.as_weak();
     thread::spawn(move || {
         let platform = Platform::current();
-        let result = discover_latest_platform_release(&release_source, platform);
+        let result =
+            discover_latest_platform_release(&release_source, platform, config.drh_previews);
         let release = result.as_ref().ok().cloned();
         let message = match &result {
             Ok(release) => format!(
@@ -2950,6 +3027,8 @@ fn refresh_settings_view(ui: &AppWindow, config: &LauncherConfig, save_text: &st
     ui.set_saved_hide_official_ownership_notice(config.hide_official_ownership_notice);
     ui.set_start_steam_with_launcher(config.start_steam_with_launcher);
     ui.set_saved_start_steam_with_launcher(config.start_steam_with_launcher);
+    ui.set_drh_previews(config.drh_previews);
+    ui.set_saved_drh_previews(config.drh_previews);
     ui.set_hide_haxe_iteratee_log_lines(config.hide_haxe_iteratee_log_lines);
 }
 
@@ -3262,7 +3341,7 @@ fn open_config_folder() -> Result<(), String> {
 mod home_support_text_tests {
     use super::*;
     use crate::github_releases::{ReleaseAsset, ReleaseMetadataSource};
-    use crate::home_view::{restore_previous_version_available, restore_previous_version_text};
+    use crate::home_view::restore_previous_version_text;
     use crate::install_metadata::{InstalledRelease, InstalledState};
     use tempfile::tempdir;
 

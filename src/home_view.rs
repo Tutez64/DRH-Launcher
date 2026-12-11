@@ -6,6 +6,7 @@ use crate::home_art;
 use crate::home_notices;
 use crate::install_state::InstallState;
 use crate::paths;
+use crate::preview;
 use crate::steam_buildid;
 use crate::steam_players;
 use crate::{
@@ -153,6 +154,10 @@ pub(crate) fn remember_latest_drh_release(release: &PlatformRelease) {
         return;
     }
     *lock_latest_known_drh_release() = Some(release.clone());
+}
+
+pub(crate) fn forget_latest_drh_release() {
+    *lock_latest_known_drh_release() = None;
 }
 
 pub(crate) fn home_view_state_from_cache(
@@ -343,10 +348,20 @@ fn apply_release_to_home_view_state(
                     state.install_status = InstallState::UpdateAvailable.status_text().to_string();
                     state.install_action_text =
                         InstallState::UpdateAvailable.primary_action().to_string();
-                    state.home_support_text = format!(
-                        "Update available: installed {installed_version}, latest {}.",
-                        release.version
-                    );
+                    state.home_support_text = if !config.drh_previews
+                        && preview::is_preview(installed_version)
+                        && !preview::is_newer(&release.version, installed_version)
+                    {
+                        format!(
+                            "Previews are off: Update goes back from {installed_version} to the latest release, {}.",
+                            release.version
+                        )
+                    } else {
+                        format!(
+                            "Update available: installed {installed_version}, latest {}.",
+                            release.version
+                        )
+                    };
                     state.support_kind = StatusKind::Attention;
                 }
                 Some(installed_version)
@@ -642,6 +657,70 @@ mod tests {
         assert_eq!(failed_check.support_kind, StatusKind::Problem);
 
         *lock_latest_known_drh_release() = None;
+    }
+
+    #[test]
+    fn offers_to_go_back_to_the_release_once_previews_are_off() {
+        let temp = tempdir().unwrap();
+        let game_dir = paths::game_dir(temp.path());
+        fs::create_dir_all(&game_dir).unwrap();
+        let executable = game_dir.join(game_install::game_executable_names()[0]);
+        if cfg!(target_os = "macos") {
+            fs::create_dir_all(&executable).unwrap();
+        } else {
+            fs::write(&executable, "").unwrap();
+        }
+        InstalledState {
+            active: InstalledRelease {
+                version: "V21-preview.2".to_string(),
+                platform: "linux-x64".to_string(),
+                source: "Tutez64/Dungeon-Rampage-Haxe".to_string(),
+                release_url: "https://example.test/V21-preview.2".to_string(),
+                archive: "archive.tar.gz".to_string(),
+                archive_sha256: "abc123".to_string(),
+                archive_size: 123,
+                installed_at: "unix:0".to_string(),
+                launch_options: None,
+                steam_buildid: None,
+            },
+            previous: None,
+            blocked_update_version: None,
+        }
+        .save(temp.path())
+        .unwrap();
+        let config = |drh_previews| LauncherConfig {
+            install_dir: Some(temp.path().to_path_buf()),
+            drh_previews,
+            ..LauncherConfig::default()
+        };
+        let state = |drh_previews, latest: &str| {
+            home_view_state(
+                &config(drh_previews),
+                Some(&test_release(latest)),
+                HomeActivity::Idle,
+                &HomeMessage::Ready,
+            )
+        };
+
+        let back = state(false, "V20");
+        assert_eq!(back.install_action_text, "Update");
+        assert_eq!(
+            back.home_support_text,
+            "Previews are off: Update goes back from V21-preview.2 to the latest release, V20."
+        );
+
+        let released = state(false, "V21");
+        assert_eq!(
+            released.home_support_text,
+            "Update available: installed V21-preview.2, latest V21."
+        );
+
+        let up_to_date = state(true, "V21-preview.2");
+        assert_eq!(up_to_date.install_action_text, "Play");
+        assert_eq!(
+            up_to_date.home_support_text,
+            "You are up to date: V21-preview.2."
+        );
     }
 
     fn test_release(version: &str) -> PlatformRelease {

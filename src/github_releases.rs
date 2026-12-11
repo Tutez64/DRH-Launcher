@@ -7,6 +7,7 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use crate::error_chain::with_sources;
 use crate::paths;
 use crate::platform::Platform;
+use crate::preview;
 use crate::release_manifest::{
     FIXED_MANIFEST_ASSET_NAME, ManifestLaunchOptions, ReleaseManifest, is_manifest_asset_name,
     validate_sha256, versioned_manifest_asset_name,
@@ -98,25 +99,36 @@ struct GitHubAsset {
     digest: Option<String>,
 }
 
+/// The latest release, or with `previews` the newest version, preview or
+/// release.
 pub fn discover_latest_platform_release(
     source: &ReleaseSource,
     platform: Platform,
+    previews: bool,
 ) -> Result<PlatformRelease, String> {
-    discover_latest_platform_release_with_manifest(source, platform, false)
+    discover_latest_platform_release_with_manifest(source, platform, previews, false)
 }
 
 pub fn discover_latest_platform_release_for_install(
     source: &ReleaseSource,
     platform: Platform,
+    previews: bool,
 ) -> Result<PlatformRelease, String> {
-    discover_latest_platform_release_with_manifest(source, platform, true)
+    discover_latest_platform_release_with_manifest(source, platform, previews, true)
 }
 
 fn discover_latest_platform_release_with_manifest(
     source: &ReleaseSource,
     platform: Platform,
+    previews: bool,
     include_manifest: bool,
 ) -> Result<PlatformRelease, String> {
+    if previews {
+        return newest_platform_release_from(
+            &format!("{}?per_page=20", source.api_releases_url()),
+            platform,
+        );
+    }
     latest_platform_release_from(
         &source.latest_release_asset_url(FIXED_MANIFEST_ASSET_NAME),
         &source.api_latest_release_url(),
@@ -171,6 +183,43 @@ fn latest_platform_release_from(
     } else {
         None
     };
+    select_platform_release(release, platform, manifest.as_ref())
+}
+
+/// The newest version, preview or release, among the first releases the
+/// API lists at `api_url`: GitHub's `latest` leaves previews out, and has no
+/// address of its own for them. One request to the API, which only the
+/// players who turned previews on make. Its manifest is downloaded with it,
+/// for an install.
+fn newest_platform_release_from(
+    api_url: &str,
+    platform: Platform,
+) -> Result<PlatformRelease, String> {
+    let client = github_client()?;
+    let response = client
+        .get(api_url)
+        .header(USER_AGENT, "DRH-Launcher")
+        .header(ACCEPT, "application/vnd.github+json")
+        .send()
+        .map_err(|error| format!("Could not check GitHub releases: {}", with_sources(&error)))?;
+    let releases: Vec<GitHubRelease> = api_success(response)
+        .map_err(|error| format!("GitHub release check failed: {error}"))?
+        .json()
+        .map_err(|error| {
+            format!(
+                "Could not parse GitHub release response: {}",
+                with_sources(&error)
+            )
+        })?;
+    let release = releases
+        .into_iter()
+        .filter(|release| !release.draft)
+        .filter_map(|release| preview::rank(&release.tag_name).map(|rank| (rank, release)))
+        .max_by_key(|(rank, _)| *rank)
+        .map(|(_, release)| release)
+        .ok_or_else(|| "GitHub release check failed: no published release".to_string())?;
+
+    let manifest = fetch_manifest_if_available(&client, &release)?;
     select_platform_release(release, platform, manifest.as_ref())
 }
 
@@ -764,6 +813,89 @@ mod tests {
                 .unwrap_err();
 
         assert!(error.contains("not a file name"));
+    }
+
+    /// A release of the API's list, with its Linux archive and manifest
+    /// served at `address`.
+    fn listed_release(address: &str, tag: &str, prerelease: bool, draft: bool) -> String {
+        format!(
+            r#"{{
+                "tag_name": "{tag}",
+                "name": "Dungeon Rampage Haxe {tag}",
+                "html_url": "https://example.test/{tag}",
+                "prerelease": {prerelease},
+                "draft": {draft},
+                "assets": [
+                    {{
+                        "name": "Dungeon.Rampage.Haxe.{tag}.Linux.tar.gz",
+                        "browser_download_url": "{address}/{tag}.tar.gz",
+                        "size": 20
+                    }},
+                    {{
+                        "name": "Dungeon.Rampage.Haxe.{tag}.manifest.json",
+                        "browser_download_url": "{address}/{tag}.manifest.json",
+                        "size": 1
+                    }}
+                ]
+            }}"#
+        )
+    }
+
+    fn newest_of(tags: &[(&str, bool, bool)]) -> Result<PlatformRelease, String> {
+        let server = serve_with(|address| {
+            let listed: Vec<String> = tags
+                .iter()
+                .map(|(tag, prerelease, draft)| listed_release(address, tag, *prerelease, *draft))
+                .collect();
+            let mut files = vec![(
+                "/api/releases".to_string(),
+                format!("[{}]", listed.join(",")).into_bytes(),
+            )];
+            for (tag, _, _) in tags {
+                files.push((
+                    format!("/{tag}.manifest.json"),
+                    linux_manifest(tag, &format!("Dungeon.Rampage.Haxe.{tag}.Linux.tar.gz")),
+                ));
+            }
+            files
+        });
+        newest_platform_release_from(&format!("{server}/api/releases"), Platform::LinuxX64)
+    }
+
+    #[test]
+    fn offers_the_newest_preview_with_previews_on() {
+        // As GitHub lists them: a preview made from the same commit as a
+        // release may come after it.
+        let newest = newest_of(&[
+            ("V20", false, false),
+            ("V21-preview.2", true, false),
+            ("V21-preview.3", true, true),
+            ("V21-preview.1", true, false),
+        ])
+        .unwrap();
+
+        assert_eq!(newest.version, "V21-preview.2");
+        assert_eq!(newest.metadata_source, ReleaseMetadataSource::Manifest);
+        assert_eq!(newest.asset.size, 123);
+    }
+
+    #[test]
+    fn offers_a_release_over_its_previews() {
+        let newest = newest_of(&[
+            ("V21-preview.3", true, false),
+            ("V21", false, false),
+            ("V21-preview.2", true, false),
+        ])
+        .unwrap();
+
+        assert_eq!(newest.version, "V21");
+    }
+
+    #[test]
+    fn says_when_github_lists_no_release() {
+        let error = newest_of(&[("V21-preview.1", true, true)]).unwrap_err();
+
+        assert!(error.contains("no published release"));
     }
 
     fn rate_limit_headers(pairs: &[(&'static str, &str)]) -> HeaderMap {

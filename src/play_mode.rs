@@ -76,7 +76,11 @@ pub fn run() -> Outcome {
         return Outcome::OpenGui(message);
     }
 
-    match discover_latest_platform_release(&release_source, Platform::current()) {
+    match discover_latest_platform_release(
+        &release_source,
+        Platform::current(),
+        config.drh_previews,
+    ) {
         Ok(release) => {
             let message = format!(
                 "--play update check: latest known version is {} ({}) via {}.",

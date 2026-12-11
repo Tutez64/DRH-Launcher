@@ -14,6 +14,7 @@ use crate::home_view::{
 };
 use crate::install_state::InstallState;
 use crate::platform::Platform;
+use crate::preview;
 use crate::release_source::ReleaseSource;
 use crate::{AppWindow, StatusKind, VersionEntryView, bytes, diagnostics, log_for_config};
 use slint::{ComponentHandle, ModelRc, VecModel};
@@ -152,10 +153,11 @@ pub(crate) fn refresh_version_history_selection(
         .expect("pending DRH version install lock poisoned")
         .clone();
 
+    let latest_index = latest_drh_release_index(&drh_entries);
     let drh_views = drh_entries
         .iter()
         .enumerate()
-        .map(|(index, entry)| drh_version_entry_view(config, entry, index))
+        .map(|(index, entry)| drh_version_entry_view(config, entry, Some(index) == latest_index))
         .collect::<Vec<_>>();
     ui.set_drh_version_list_label(release_list_label("DRH releases", drh_views.len()).into());
     ui.set_drh_version_entries(ModelRc::new(VecModel::from(drh_views)));
@@ -276,9 +278,9 @@ fn clear_selected_version_view(ui: &AppWindow) {
 fn drh_version_entry_view(
     config: &LauncherConfig,
     entry: &PlatformReleaseHistoryEntry,
-    index: usize,
+    latest: bool,
 ) -> VersionEntryView {
-    let (status, status_kind) = drh_version_status(config, entry, index);
+    let (status, status_kind) = drh_version_status(config, entry, latest);
     VersionEntryView {
         title: entry.release.version.clone().into(),
         detail: drh_version_entry_detail(entry).into(),
@@ -307,7 +309,8 @@ fn apply_selected_drh_version_view(
     let (status, _) = drh_version_status(
         config,
         entry,
-        drh_history_index(drh_entries, &entry.release.version).unwrap_or(usize::MAX),
+        drh_history_index(drh_entries, &entry.release.version)
+            .is_some_and(|index| Some(index) == latest_drh_release_index(drh_entries)),
     );
     let (action_text, action_enabled, confirmation_visible) =
         selected_drh_version_action(config, entry, pending_version, version_action_blocker(ui));
@@ -393,6 +396,7 @@ pub(crate) fn selected_history_blocked_update_version(
 pub(crate) fn latest_drh_release_version_for_update_block(
     latest_release: &Arc<Mutex<Option<PlatformRelease>>>,
     release_source: &ReleaseSource,
+    previews: bool,
 ) -> Option<String> {
     let cached = latest_release
         .lock()
@@ -400,7 +404,7 @@ pub(crate) fn latest_drh_release_version_for_update_block(
         .as_ref()
         .map(|release| release.version.clone());
     cached.or_else(|| {
-        discover_latest_platform_release(release_source, Platform::current())
+        discover_latest_platform_release(release_source, Platform::current(), previews)
             .ok()
             .map(|release| release.version)
     })
@@ -525,24 +529,31 @@ fn launcher_release_asset(release: &RepositoryRelease) -> Option<&RepositoryAsse
 }
 
 /// A version's status in the list, and what it says: the player has it,
-/// it is newer than what they have, or nothing to point out.
+/// it is newer than what they have, or nothing to point out. `latest`: the
+/// latest release, which a preview listed above it is not.
 fn drh_version_status(
     config: &LauncherConfig,
     entry: &PlatformReleaseHistoryEntry,
-    index: usize,
+    latest: bool,
 ) -> (String, StatusKind) {
     let (status, kind) = if drh_version_installed(config, entry) {
         ("Installed", StatusKind::Owned)
     } else if entry.platform_release.is_none() && !entry.manifest_available {
         ("Unavailable", StatusKind::Neutral)
-    } else if index == 0 {
+    } else if latest {
         ("Latest", StatusKind::Attention)
     } else if entry.release.prerelease {
-        ("Pre-release", StatusKind::Neutral)
+        ("Preview", StatusKind::Neutral)
     } else {
         ("Older", StatusKind::Neutral)
     };
     (status.to_string(), kind)
+}
+
+/// The latest release in the list, newest first: its first one that is not
+/// a preview.
+fn latest_drh_release_index(entries: &[PlatformReleaseHistoryEntry]) -> Option<usize> {
+    entries.iter().position(|entry| !entry.release.prerelease)
 }
 
 /// The player has this version: the active one, or the one kept to restore.
@@ -629,6 +640,9 @@ pub(crate) fn preserve_previous_slot_on_install_versions(
         || target_version.trim() == previous_version.trim()
     {
         return false;
+    }
+    if preview::keeps_previous(active_version, previous_version, target_version) {
+        return true;
     }
 
     let Some(active_idx) = drh_history_index(entries, active_version) else {
@@ -760,11 +774,11 @@ mod tests {
         let previous_entry = test_history_entry("V10");
 
         assert_eq!(
-            drh_version_status(&config, &active_entry, 1),
+            drh_version_status(&config, &active_entry, false),
             ("Installed".to_string(), StatusKind::Owned)
         );
         assert_eq!(
-            drh_version_status(&config, &previous_entry, 0),
+            drh_version_status(&config, &previous_entry, true),
             ("Installed".to_string(), StatusKind::Owned)
         );
         assert_eq!(
@@ -798,6 +812,50 @@ mod tests {
         assert!(!preserve_previous_slot_on_install_versions(
             &entries, "V8", "V10", "V10"
         ));
+    }
+
+    #[test]
+    fn keeps_the_release_to_restore_from_one_preview_to_the_next() {
+        let entries = vec![
+            test_history_entry("V21-preview.2"),
+            test_history_entry("V21-preview.1"),
+            test_history_entry("V20"),
+        ];
+
+        assert!(preserve_previous_slot_on_install_versions(
+            &entries,
+            "V21-preview.1",
+            "V20",
+            "V21-preview.2"
+        ));
+        assert!(!preserve_previous_slot_on_install_versions(
+            &entries,
+            "V20",
+            "V19",
+            "V21-preview.1"
+        ));
+    }
+
+    #[test]
+    fn marks_previews_and_the_latest_release_below_them() {
+        let mut preview = test_history_entry("V21-preview.1");
+        preview.release.prerelease = true;
+        let entries = vec![preview.clone(), test_history_entry("V20")];
+        let temp = tempdir().unwrap();
+        let config = LauncherConfig {
+            install_dir: Some(temp.path().to_path_buf()),
+            ..LauncherConfig::default()
+        };
+
+        assert_eq!(latest_drh_release_index(&entries), Some(1));
+        assert_eq!(
+            drh_version_status(&config, &preview, false),
+            ("Preview".to_string(), StatusKind::Neutral)
+        );
+        assert_eq!(
+            drh_version_status(&config, &entries[1], true),
+            ("Latest".to_string(), StatusKind::Attention)
+        );
     }
 
     #[test]

@@ -421,6 +421,14 @@ Manifest support should be implemented fairly early, but existing DRH releases s
 
 A release picked by its tag (installed from Versions, downloaded again when its archive left the cache, or re-read to fill in an installed copy's manifest data) is read the same way as the latest one: its `Dungeon.Rampage.Haxe.<tag>.manifest.json` is downloaded from `releases/download/<tag>/`, and its archive from beside it. Only the list on Versions, and releases without a manifest, use the API. When the API refuses a request past its limits, the error says, from the headers GitHub sends with the refusal, when to try again.
 
+### Previews
+
+A preview is a DRH version published to be tested before the next release, tagged `V<N>-preview.<K>`. DRH's release workflow publishes it at once as a GitHub pre-release, where a release stays a draft until published by hand. It sorts before its release: `V21-preview.1`, `V21-preview.2`, `V21`, `V22-preview.1` (`src/preview.rs`). Mods read it as tag `N`, as the game does.
+
+The launcher offers previews only with `Offer previews of DRH` on in `Settings > General` (`drh_previews` in `config.json`, its own field: the unused `channel` is still written, because older launchers require it and fall back to the default settings without it). Off, the update check reads the latest release from `manifest.json`, which leaves pre-releases out, and never sees a preview. On, it makes one request to the API for the first 20 releases and takes the newest version among them, preview or release; GitHub's `latest` has no address for pre-releases. Only the players who turned previews on make that request. When it fails, the check fails and says why, rather than fall back to the latest release, which would tell a player on a preview that they are up to date without having looked for a newer preview. Saving the option forgets the latest version found for the other choice and checks again.
+
+Going from one preview to the next keeps the version to restore where it is, when it is a release: the player can go back to the release they had before their first preview in one click, however many previews they installed since. A preview installed over a release, or a release over a preview, moves the active version into the restore slot as usual. With previews turned off on a preview, Home offers the latest release as its update, saying it goes back to it. An update to the version kept to restore swaps the two folders, as `Restore` does, instead of downloading it again; that also marks the preview left behind as skipped, as a restore does.
+
 GitHub now exposes a SHA-256 digest for uploaded release assets in the release UI and REST API. DRH Launcher can use that digest for archive verification, but it does not replace release metadata such as target platform, install layout, game feature flags or pack definitions.
 
 The DRH GitHub repository should be represented as an internal configuration value from the beginning, even if it is not user-editable in the UI. This avoids scattering repository URLs across the codebase.
@@ -652,7 +660,9 @@ the launcher UI. Changelogs are parsed from GitHub release Markdown and rendered
 as readable in-app blocks for headings, paragraphs, lists, quotes, code blocks
 and separators.
 
-The DRH tab lists releases from the configured DRH release source, marks whether
+The DRH tab lists releases from the configured DRH release source, previews
+included, marked `Preview`; `Latest` marks the latest release, below any newer
+preview. It marks whether
 the current platform has an installable asset, and allows installing or
 replacing the installed DRH version with a selected release. Before installing a
 selected release, the launcher re-fetches that release by tag and uses manifest
@@ -955,6 +965,7 @@ The launcher must not copy, patch, or verify overlay files inside
 - the active AppImage path and an action to open its folder
 - installed Linux AppImage management under advanced settings
 - `download_cache_limit`, with clear help text explaining that it controls how many verified release archives are kept in `data/downloads/` for faster reinstalls, repairs and rollbacks
+- `Offer previews of DRH`, off by default, described in [Previews](#previews)
 - an advanced section, collapsed by default, for diagnostics-only details such as the `config.json` location
 
 `Logs` should include:

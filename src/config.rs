@@ -10,7 +10,14 @@ use crate::release_manifest::{ManifestFrameRate, ManifestLaunchOptions};
 #[derive(Clone, Debug, Deserialize, Serialize)]
 pub struct LauncherConfig {
     pub install_dir: Option<PathBuf>,
+    /// Unused. Still written for older launchers, which require it and fall
+    /// back to the default settings on a file without it.
     pub channel: ReleaseChannel,
+    /// Home offers DRH's previews too, when one is newer than the latest
+    /// release. Its own field, not a value of `channel` that older launchers
+    /// could not read.
+    #[serde(default)]
+    pub drh_previews: bool,
     #[serde(default = "default_download_cache_limit")]
     pub download_cache_limit: usize,
     pub pre_launch_command: String,
@@ -59,6 +66,7 @@ impl Default for LauncherConfig {
         Self {
             install_dir: None,
             channel: ReleaseChannel::Stable,
+            drh_previews: false,
             download_cache_limit: default_download_cache_limit(),
             pre_launch_command: String::new(),
             launch_arguments_mode: LaunchArgumentsMode::Recommended,
