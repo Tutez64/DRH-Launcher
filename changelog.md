@@ -7,6 +7,7 @@ In each section, what matters to the most players comes first. What only people 
 - Titles, and the main button of Home, use the launcher's own font, in the spirit of the game's: they look the same on Windows, Linux and macOS. Home's status and its main button are in capitals, as the game's titles are.
 - The launcher's text uses its own font, Outfit, close to the one the game's interface uses: it looks the same on Windows, Linux and macOS.
 - Home shows the game's battle scene behind its panel once DRH is installed. The launcher reads it from the installed game, and ships none of the game's art itself.
+- The other pages show it too, under a dark veil, through cards that let a little of it through.
 - Home shows a progress bar while DRH is installed, updated, repaired or restored: it fills with the download, and runs along while the archive is checked and extracted.
 - Versions shows that progress too, by its buttons, wherever the install was started: they wait for it.
 - The main button of Home stands out more, and the sidebar has an icon for each page and marks the open one with a marker that slides to it.
