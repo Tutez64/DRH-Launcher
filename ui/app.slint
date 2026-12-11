@@ -42,6 +42,7 @@ import {
 } from "components.slint";
 import "../assets/fonts/Hack-Regular.ttf";
 import "../assets/fonts/Outfit-Variable.ttf";
+import "../assets/fonts/WendyOne-Regular.ttf";
 
 export struct LaunchOptionView {
     name: string,
@@ -990,8 +991,8 @@ export component AppWindow inherits Window {
                             horizontal-stretch: 1;
                             text: "DRH Launcher";
                             color: Theme.text-title;
-                            font-size: Theme.text-size(15px);
-                            font-weight: 800;
+                            font-size: 15px;
+                            font-family: Theme.title-font;
                             vertical-alignment: center;
                         }
                     }
@@ -1230,10 +1231,12 @@ export component AppWindow inherits Window {
                                     }
 
                                     Text {
-                                        text: root.install-status;
+                                        // In capitals, as the game sets its titles; the
+                                        // longer titles elsewhere stay as written.
+                                        text: root.install-status.to-uppercase();
                                         color: Theme.text-title;
-                                        font-size: Theme.text-size(22px);
-                                        font-weight: 800;
+                                        font-size: 22px;
+                                        font-family: Theme.title-font;
                                         overflow: elide;
                                     }
 
@@ -3229,8 +3232,8 @@ export component AppWindow inherits Window {
                 width: parent.width - parent.popover-padding * 2;
                 text: "Replace installed version?";
                 color: Theme.text-title;
-                font-size: Theme.text-size(14px);
-                font-weight: 800;
+                font-size: 14px;
+                font-family: Theme.title-font;
             }
 
             replace-popover-message := Text {
@@ -3303,8 +3306,8 @@ export component AppWindow inherits Window {
                 Text {
                     text: "Before you play with mods";
                     color: Theme.text-title;
-                    font-size: Theme.text-size(19px);
-                    font-weight: 800;
+                    font-size: 19px;
+                    font-family: Theme.title-font;
                 }
 
                 for point in [
@@ -3379,8 +3382,8 @@ export component AppWindow inherits Window {
                 Text {
                     text: "Install a mod from elsewhere";
                     color: Theme.text-title;
-                    font-size: Theme.text-size(19px);
-                    font-weight: 800;
+                    font-size: 19px;
+                    font-family: Theme.title-font;
                     wrap: word-wrap;
                 }
 
@@ -3506,8 +3509,8 @@ export component AppWindow inherits Window {
                 Text {
                     text: root.mod-confirm-title;
                     color: Theme.text-title;
-                    font-size: Theme.text-size(19px);
-                    font-weight: 800;
+                    font-size: 19px;
+                    font-family: Theme.title-font;
                     wrap: word-wrap;
                 }
 
@@ -3582,8 +3585,8 @@ export component AppWindow inherits Window {
                 Text {
                     text: "Quit DRH Launcher?";
                     color: Theme.text-title;
-                    font-size: Theme.text-size(19px);
-                    font-weight: 800;
+                    font-size: 19px;
+                    font-family: Theme.title-font;
                 }
 
                 Text {
@@ -3656,8 +3659,8 @@ export component AppWindow inherits Window {
                         ? "Uninstall DRH Launcher?"
                         : "Install DRH Launcher?";
                     color: Theme.text-title;
-                    font-size: Theme.text-size(19px);
-                    font-weight: 800;
+                    font-size: 19px;
+                    font-family: Theme.title-font;
                 }
 
                 Text {

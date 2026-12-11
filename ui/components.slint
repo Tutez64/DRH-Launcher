@@ -49,10 +49,10 @@ export component PlayButton inherits Rectangle {
     animate background, drop-shadow-color { duration: Theme.motion-fast; }
 
     Text {
-        text: root.text;
+        text: root.text.to-uppercase();
         color: root.enabled ? Theme.text-on-accent : Theme.text-disabled-on-accent;
-        font-size: Theme.text-size(16px);
-        font-weight: 800;
+        font-family: Theme.title-font;
+        font-size: 17px;
         horizontal-alignment: center;
         vertical-alignment: center;
     }
@@ -1192,8 +1192,8 @@ export component SettingsCard inherits Rectangle {
 
         Text {
             text: root.title;
-            font-size: Theme.text-size(14px);
-            font-weight: 800;
+            font-family: Theme.title-font;
+            font-size: 14px;
             color: Theme.accent-warm;
         }
 

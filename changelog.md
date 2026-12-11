@@ -4,6 +4,7 @@ In each section, what matters to the most players comes first. What only people 
 
 ### Improved
 
+- Titles, and the main button of Home, use the launcher's own font, in the spirit of the game's: they look the same on Windows, Linux and macOS. Home's status and its main button are in capitals, as the game's titles are.
 - The launcher's text uses its own font, Outfit, close to the one the game's interface uses: it looks the same on Windows, Linux and macOS.
 - Home shows the game's battle scene behind its panel once DRH is installed. The launcher reads it from the installed game, and ships none of the game's art itself.
 - Home shows a progress bar while DRH is installed, updated, repaired or restored: it fills with the download, and runs along while the archive is checked and extracted.

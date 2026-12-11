@@ -105,6 +105,10 @@ export global Theme {
         return round(size * self.text-scale / 1px) * 1px;
     }
 
+    // The titles' own font, bundled, in the spirit of the game's title
+    // lettering. It has one weight: a title sets no `font-weight`.
+    out property <string> title-font: "Wendy One";
+
     // How long a color takes to follow the pointer, and how long what moves
     // or appears takes to settle.
     out property <duration> motion-fast: 120ms;
