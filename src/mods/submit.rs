@@ -67,12 +67,13 @@ pub fn submit_mod(dir: &Path, fork_owner: Option<&str>) -> Result<(), String> {
         commit_and_push(&work, &base, &entry, &fork)
     });
     let _ = fs::remove_dir_all(&work);
-    let (base, branch, replaced) = result?;
+    let pushed = result?;
+    let Pushed { base, branch, .. } = &pushed;
 
     let compare = format!(
         "https://github.com/{INDEX_REPOSITORY}/compare/{base}...{owner}:DRH-Mods-Index:{branch}?expand=1"
     );
-    if replaced {
+    if pushed.replaced {
         println!(
             "Replaced {branch} on {fork}: an open pull request from it now shows {} {}. If a review asked for changes, click Re-request review on that pull request, for the reviewer to know it is ready again. If it is closed or was never opened, open one: {compare}",
             entry.id, entry.version
@@ -80,6 +81,10 @@ pub fn submit_mod(dir: &Path, fork_owner: Option<&str>) -> Result<(), String> {
     } else {
         println!("Pushed {branch} to {fork}. Open the pull request: {compare}");
     }
+    println!(
+        "Or, with GitHub's CLI: {}",
+        gh_pr_create(&pushed, &owner, &entry)
+    );
     if let Err(error) = crate::open_url(&compare) {
         println!("warning: could not open the browser: {error}");
     }
@@ -120,16 +125,22 @@ fn clone_index(work: &Path, upstream: &str) -> Result<String, String> {
     git(Some(work), &["symbolic-ref", "--short", "HEAD"])
 }
 
+/// What `commit_and_push` pushed.
+#[derive(Debug, PartialEq, Eq)]
+struct Pushed {
+    /// The index's default branch.
+    base: String,
+    branch: String,
+    /// The commit's title, for the pull request's.
+    title: String,
+    /// A branch of that name was replaced, such as the one of a pull request
+    /// for a new version or a release redone before its merge.
+    replaced: bool,
+}
+
 /// Adds the entry on a new branch of the index cloned in `work`, named after
-/// the mod, and pushes it to the fork; the index's default branch, the new
-/// one, and whether it replaced a branch of that name, such as the one of a
-/// pull request for a new version or a release redone before its merge.
-fn commit_and_push(
-    work: &Path,
-    base: &str,
-    entry: &Entry,
-    fork: &str,
-) -> Result<(String, String, bool), String> {
+/// the mod, and pushes it to the fork.
+fn commit_and_push(work: &Path, base: &str, entry: &Entry, fork: &str) -> Result<Pushed, String> {
     let file = format!("mods/{}/{}.json", entry.id, entry.version);
     let path = work.join(&file);
     if path.exists() {
@@ -191,7 +202,22 @@ fn commit_and_push(
     if !pushed.success() {
         return Err(format!("Could not push {branch} to {fork}"));
     }
-    Ok((base.to_string(), branch, !existing.is_empty()))
+    Ok(Pushed {
+        base: base.to_string(),
+        branch,
+        title,
+        replaced: !existing.is_empty(),
+    })
+}
+
+/// The `gh` command that opens the pull request of `pushed`, for an author
+/// or an agent with GitHub's CLI to skip the browser. A mod's id, a version
+/// and a branch hold no character a shell would read in double quotes.
+fn gh_pr_create(pushed: &Pushed, owner: &str, entry: &Entry) -> String {
+    format!(
+        "gh pr create --repo {INDEX_REPOSITORY} --base {} --head {owner}:{} --title \"{}\" --body \"{} {}\"",
+        pushed.base, pushed.branch, pushed.title, entry.id, entry.version
+    )
 }
 
 fn fetch_entry(url: &str) -> Result<Entry, String> {
@@ -286,10 +312,19 @@ mod tests {
             clone_index(&work, &text(&upstream))
                 .and_then(|base| commit_and_push(&work, &base, entry, &text(&fork)))
         };
-        let (base, branch, replaced) = submit(&entry()).unwrap();
+        let pushed_first = submit(&entry()).unwrap();
         assert_eq!(
-            (base.as_str(), branch.as_str(), replaced),
-            ("master", "cool_hud", false)
+            pushed_first,
+            Pushed {
+                base: "master".to_string(),
+                branch: "cool_hud".to_string(),
+                title: "Add cool_hud".to_string(),
+                replaced: false,
+            }
+        );
+        assert_eq!(
+            gh_pr_create(&pushed_first, "me", &entry()),
+            "gh pr create --repo Tutez64/DRH-Mods-Index --base master --head me:cool_hud --title \"Add cool_hud\" --body \"cool_hud 0.2.0\""
         );
         let pushed = || git(Some(&fork), &["show", "cool_hud:mods/cool_hud/0.2.0.json"]).unwrap();
         assert_eq!(pushed() + "\n", entry().to_file_text());
@@ -300,8 +335,7 @@ mod tests {
         fs::remove_dir_all(&work).unwrap();
         let mut redone = entry();
         redone.description = "redone".to_string();
-        let (_, _, replaced) = submit(&redone).unwrap();
-        assert!(replaced);
+        assert!(submit(&redone).unwrap().replaced);
         assert_eq!(pushed() + "\n", redone.to_file_text());
 
         fs::remove_dir_all(&work).unwrap();
@@ -318,8 +352,15 @@ mod tests {
         fs::remove_dir_all(&work).unwrap();
         let mut next = entry();
         next.version = "0.3.0".to_string();
-        let (_, branch, replaced) = submit(&next).unwrap();
-        assert_eq!((branch.as_str(), replaced), ("cool_hud", true));
+        let pushed_next = submit(&next).unwrap();
+        assert_eq!(
+            (pushed_next.branch.as_str(), pushed_next.replaced),
+            ("cool_hud", true)
+        );
+        assert_eq!(
+            gh_pr_create(&pushed_next, "me", &next),
+            "gh pr create --repo Tutez64/DRH-Mods-Index --base master --head me:cool_hud --title \"Update cool_hud\" --body \"cool_hud 0.3.0\""
+        );
         assert_eq!(message(), "Update cool_hud|cool_hud 0.3.0");
         let files = git(
             Some(&fork),

@@ -28,6 +28,7 @@ In each section, what matters to the most players comes first. What only people 
 
 ### For modders
 
+- `--submit-mod` prints, beside the link that opens the pull request, the `gh pr create` command that opens it from a terminal with GitHub's CLI: an author, or an agent working for one, can do without the browser.
 - `--pack-mod` writes a mod's text (`mod.json`, `README.md`, `LICENSE`, `src/`) with LF line ends, whatever they are on disk: the same commit gives the same zip on Windows and in the release workflow. `Resources/` is packed as it is.
 - `--submit-mod` and the index's check refuse a zip whose text holds Windows line ends (CRLF), which `--pack-mod` no longer writes: a version's diff then shows what changed, and not every line of a file whose line ends did.
 - `--check-mod` and the index's check note what a mod's code names beyond the game: the network, what starts a program, the player's system, paths outside its own folder, server requests of its own and the session token, what makes a hero attack, the keyboard listened to or input events made, and what hides a name from this reading (a class built from its name, a method called by its name). The index's check says which of these are new in the version. It is a first pass by the words of the code: what a mod does through the game's own methods is not noted, and no note does not mean the code reaches nothing.
