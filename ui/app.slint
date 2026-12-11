@@ -1,4 +1,4 @@
-import { ListView, ScrollView } from "std-widgets.slint";
+import { ListView, Palette, ScrollView } from "std-widgets.slint";
 import { Theme } from "theme.slint";
 import {
     Appear,
@@ -897,6 +897,11 @@ export component AppWindow inherits Window {
 
     title: "DRH Launcher";
     icon: @image-url("../assets/icons/app-icon-256.png");
+    // The launcher is dark whatever the system's theme: the style's own
+    // widgets (fields, menus, scroll bars) would follow a light Windows.
+    init => {
+        Palette.color-scheme = ColorScheme.dark;
+    }
     // Every text that names no font of its own, for the launcher to look
     // the same on every system.
     default-font-family: Theme.text-font;
