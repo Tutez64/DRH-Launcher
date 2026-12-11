@@ -121,6 +121,22 @@ jobs:
               "",
           ])
 
+          # The sections of changelog.md as the tag has them. Its first lines, a note to
+          # whoever edits it, are left out, and so are the sections and bullets left empty
+          # once it was cleared after a release.
+          changelog = Path("changelog.md").read_text(encoding="utf-8").splitlines()
+          start = next((i for i, line in enumerate(changelog) if line.startswith("#")), len(changelog))
+          sections = []
+          for line in changelog[start:]:
+              if line.startswith("#"):
+                  sections.append([line])
+              elif line.strip() != "-":
+                  sections[-1].append(line)
+          for heading, *body in sections:
+              text = "\n".join(body).strip("\n")
+              if text.strip():
+                  lines.extend([heading, "", text, ""])
+
           Path(os.environ["RUNNER_TEMP"], "release-downloads.md").write_text(
               "\n".join(lines),
               encoding="utf-8",
