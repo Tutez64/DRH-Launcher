@@ -198,7 +198,7 @@ The home screen should show:
 - compact installed version / latest-version / update-progress support text near the primary action
 - manual `Check for updates` action
 
-DRH Launcher checks for updates automatically at startup. Manual checks are still available. Update checks should use the latest GitHub release metadata and do not need to download the release manifest; the manifest is only needed when preparing an install or update.
+DRH Launcher checks for updates automatically at startup. Manual checks are still available. An update check downloads the manifest each DRH release also carries under the fixed name `manifest.json`, from `https://github.com/<owner>/<repo>/releases/latest/download/manifest.json`, where GitHub redirects to the latest release's copy and, as its API does, leaves out pre-releases and drafts. That is a download from github.com, not a request to GitHub's API: without an account, the API allows 60 requests an hour for each internet address, shared by everyone behind it, and players on a mobile connection, a VPN or a school network found them used up before the launcher started. The manifest holds all an install needs, so the update that follows asks GitHub nothing more before its download. A release made before that file is read through the API, as before: the check reads its metadata only, and the install its manifest as well.
 
 The main navigation is:
 
@@ -418,6 +418,8 @@ Dungeon.Rampage.Haxe.V1.macOS.zip
 ```
 
 Manifest support should be implemented fairly early, but existing DRH releases should not need to be republished just to add one. When a release has no manifest, DRH Launcher should fall back to the simple release and asset naming rules described above.
+
+A release picked by its tag (installed from Versions, downloaded again when its archive left the cache, or re-read to fill in an installed copy's manifest data) is read the same way as the latest one: its `Dungeon.Rampage.Haxe.<tag>.manifest.json` is downloaded from `releases/download/<tag>/`, and its archive from beside it. Only the list on Versions, and releases without a manifest, use the API. When the API refuses a request past its limits, the error says, from the headers GitHub sends with the refusal, when to try again.
 
 GitHub now exposes a SHA-256 digest for uploaded release assets in the release UI and REST API. DRH Launcher can use that digest for archive verification, but it does not replace release metadata such as target platform, install layout, game feature flags or pack definitions.
 

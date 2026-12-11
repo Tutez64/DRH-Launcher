@@ -1,13 +1,15 @@
-use reqwest::blocking::Client;
-use reqwest::header::{ACCEPT, USER_AGENT};
+use reqwest::StatusCode;
+use reqwest::blocking::{Client, Response};
+use reqwest::header::{ACCEPT, HeaderMap, USER_AGENT};
 use serde::Deserialize;
-use std::time::Duration;
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use crate::error_chain::with_sources;
 use crate::paths;
 use crate::platform::Platform;
 use crate::release_manifest::{
-    ManifestLaunchOptions, ReleaseManifest, is_manifest_asset_name, validate_sha256,
+    FIXED_MANIFEST_ASSET_NAME, ManifestLaunchOptions, ReleaseManifest, is_manifest_asset_name,
+    validate_sha256, versioned_manifest_asset_name,
 };
 use crate::release_source::ReleaseSource;
 use crate::steam_buildid::resolve_steam_buildid;
@@ -115,16 +117,47 @@ fn discover_latest_platform_release_with_manifest(
     platform: Platform,
     include_manifest: bool,
 ) -> Result<PlatformRelease, String> {
+    latest_platform_release_from(
+        &source.latest_release_asset_url(FIXED_MANIFEST_ASSET_NAME),
+        &source.api_latest_release_url(),
+        source,
+        platform,
+        include_manifest,
+    )
+}
+
+/// The latest release, read from the manifest attached to it under its
+/// fixed name at `manifest_url`: a download from github.com, which GitHub's
+/// limit of API requests without an account (60 an hour for each address,
+/// shared by everyone behind it) does not count. A release made before that
+/// name is read from the API at `api_url`; `include_manifest` then also
+/// downloads its manifest, for an install.
+fn latest_platform_release_from(
+    manifest_url: &str,
+    api_url: &str,
+    source: &ReleaseSource,
+    platform: Platform,
+    include_manifest: bool,
+) -> Result<PlatformRelease, String> {
     let client = github_client()?;
 
-    let release: GitHubRelease = client
-        .get(source.api_latest_release_url())
+    if let Some(manifest) = download_manifest(
+        &client,
+        manifest_url,
+        "Could not check GitHub releases",
+        "GitHub release check failed",
+    )? {
+        return platform_release_from_manifest(source, platform, &manifest);
+    }
+
+    let response = client
+        .get(api_url)
         .header(USER_AGENT, "DRH-Launcher")
         .header(ACCEPT, "application/vnd.github+json")
         .send()
-        .map_err(|error| format!("Could not check GitHub releases: {}", with_sources(&error)))?
-        .error_for_status()
-        .map_err(|error| format!("GitHub release check failed: {}", with_sources(&error)))?
+        .map_err(|error| format!("Could not check GitHub releases: {}", with_sources(&error)))?;
+    let release: GitHubRelease = api_success(response)
+        .map_err(|error| format!("GitHub release check failed: {error}"))?
         .json()
         .map_err(|error| {
             format!(
@@ -185,9 +218,53 @@ pub fn discover_platform_release_by_tag_for_install(
     platform: Platform,
     tag: &str,
 ) -> Result<PlatformRelease, String> {
+    platform_release_by_tag_from(
+        &source.release_asset_url(tag, &versioned_manifest_asset_name(tag)),
+        &source.api_release_by_tag_url(tag),
+        source,
+        platform,
+        tag,
+    )
+}
+
+/// Release `tag`, read from its manifest at `manifest_url`, a download from
+/// github.com, as the latest release is; one without is read from the API
+/// at `api_url`.
+fn platform_release_by_tag_from(
+    manifest_url: &str,
+    api_url: &str,
+    source: &ReleaseSource,
+    platform: Platform,
+    tag: &str,
+) -> Result<PlatformRelease, String> {
     let client = github_client()?;
-    let release: GitHubRelease = client
-        .get(source.api_release_by_tag_url(tag))
+    if let Some(manifest) = download_manifest(
+        &client,
+        manifest_url,
+        &format!("Could not check GitHub release {tag}"),
+        &format!("GitHub release {tag} check failed"),
+    )? {
+        if manifest.version.trim() != tag.trim() {
+            return Err(format!(
+                "Manifest version {} does not match GitHub release tag {tag}",
+                manifest.version
+            ));
+        }
+        return platform_release_from_manifest(source, platform, &manifest);
+    }
+
+    let release = fetch_api_release_by_tag(&client, api_url, tag)?;
+    let manifest = fetch_manifest_if_available(&client, &release)?;
+    select_platform_release(release, platform, manifest.as_ref())
+}
+
+fn fetch_api_release_by_tag(
+    client: &Client,
+    api_url: &str,
+    tag: &str,
+) -> Result<GitHubRelease, String> {
+    let response = client
+        .get(api_url)
         .header(USER_AGENT, "DRH-Launcher")
         .header(ACCEPT, "application/vnd.github+json")
         .send()
@@ -196,24 +273,16 @@ pub fn discover_platform_release_by_tag_for_install(
                 "Could not check GitHub release {tag}: {}",
                 with_sources(&error)
             )
-        })?
-        .error_for_status()
-        .map_err(|error| {
-            format!(
-                "GitHub release {tag} check failed: {}",
-                with_sources(&error)
-            )
-        })?
+        })?;
+    api_success(response)
+        .map_err(|error| format!("GitHub release {tag} check failed: {error}"))?
         .json()
         .map_err(|error| {
             format!(
                 "Could not parse GitHub release {tag}: {}",
                 with_sources(&error)
             )
-        })?;
-
-    let manifest = fetch_manifest_if_available(&client, &release)?;
-    select_platform_release(release, platform, manifest.as_ref())
+        })
 }
 
 fn github_client() -> Result<Client, String> {
@@ -223,9 +292,84 @@ fn github_client() -> Result<Client, String> {
         .map_err(|error| format!("Could not create GitHub client: {}", with_sources(&error)))
 }
 
+/// The manifest at `url`, or `None` when there is no such file. `unreachable`
+/// and `failed` begin the messages of a request that does not get through
+/// and of one GitHub refuses.
+fn download_manifest(
+    client: &Client,
+    url: &str,
+    unreachable: &str,
+    failed: &str,
+) -> Result<Option<ReleaseManifest>, String> {
+    let response = client
+        .get(url)
+        .header(USER_AGENT, "DRH-Launcher")
+        .header(ACCEPT, "application/octet-stream")
+        .send()
+        .map_err(|error| format!("{unreachable}: {}", with_sources(&error)))?;
+    if response.status() == StatusCode::NOT_FOUND {
+        return Ok(None);
+    }
+    let contents = response
+        .error_for_status()
+        .map_err(|error| format!("{failed}: {}", with_sources(&error)))?
+        .text()
+        .map_err(|error| format!("Could not read release manifest: {}", with_sources(&error)))?;
+    ReleaseManifest::parse(&contents).map(Some)
+}
+
+/// `response` when it succeeded, or why GitHub's API refused it: past its
+/// limits, when to try again.
+pub(crate) fn api_success(response: Response) -> Result<Response, String> {
+    if let Some(message) =
+        rate_limit_message(response.status(), response.headers(), SystemTime::now())
+    {
+        return Err(message);
+    }
+    response
+        .error_for_status()
+        .map_err(|error| with_sources(&error))
+}
+
+/// What a refusal for going past GitHub's API limits says to do, from the
+/// headers GitHub sends with it; `None` for any other answer.
+fn rate_limit_message(status: StatusCode, headers: &HeaderMap, now: SystemTime) -> Option<String> {
+    if status != StatusCode::FORBIDDEN && status != StatusCode::TOO_MANY_REQUESTS {
+        return None;
+    }
+    let number =
+        |name: &str| -> Option<u64> { headers.get(name)?.to_str().ok()?.trim().parse().ok() };
+    if let Some(seconds) = number("retry-after") {
+        return Some(format!(
+            "GitHub received too many requests from this network at once. Try again {}.",
+            in_minutes(seconds)
+        ));
+    }
+    if number("x-ratelimit-remaining") != Some(0) {
+        return None;
+    }
+    let limit = number("x-ratelimit-limit").map_or(String::new(), |limit| format!("{limit} "));
+    let now = now
+        .duration_since(UNIX_EPOCH)
+        .map_or(0, |since| since.as_secs());
+    let when = number("x-ratelimit-reset").map_or("later".to_string(), |reset| {
+        in_minutes(reset.saturating_sub(now))
+    });
+    Some(format!(
+        "this network has used up the {limit}requests an hour GitHub allows without an account, shared by everyone on the same internet address. Try again {when}."
+    ))
+}
+
+fn in_minutes(seconds: u64) -> String {
+    match seconds.div_ceil(60) {
+        0 | 1 => "in a minute".to_string(),
+        minutes => format!("in {minutes} minutes"),
+    }
+}
+
 fn fetch_repository_releases(source: &ReleaseSource) -> Result<Vec<GitHubRelease>, String> {
     let client = github_client()?;
-    client
+    let response = client
         .get(format!("{}?per_page=100", source.api_releases_url()))
         .header(USER_AGENT, "DRH-Launcher")
         .header(ACCEPT, "application/vnd.github+json")
@@ -235,14 +379,9 @@ fn fetch_repository_releases(source: &ReleaseSource) -> Result<Vec<GitHubRelease
                 "Could not check GitHub release history: {}",
                 with_sources(&error)
             )
-        })?
-        .error_for_status()
-        .map_err(|error| {
-            format!(
-                "GitHub release history check failed: {}",
-                with_sources(&error)
-            )
-        })?
+        })?;
+    api_success(response)
+        .map_err(|error| format!("GitHub release history check failed: {error}"))?
         .json()
         .map_err(|error| {
             format!(
@@ -312,37 +451,22 @@ fn fetch_manifest_if_available(
     ReleaseManifest::parse(&contents).map(Some)
 }
 
+/// Release `tag`'s manifest: downloaded from github.com, or through the API
+/// for a release that holds it under another name, if any.
 pub fn fetch_release_manifest(
     source: &ReleaseSource,
     tag: &str,
 ) -> Result<Option<ReleaseManifest>, String> {
     let client = github_client()?;
-    let release: GitHubRelease = client
-        .get(source.api_release_by_tag_url(tag))
-        .header(USER_AGENT, "DRH-Launcher")
-        .header(ACCEPT, "application/vnd.github+json")
-        .send()
-        .map_err(|error| {
-            format!(
-                "Could not check GitHub release {tag}: {}",
-                with_sources(&error)
-            )
-        })?
-        .error_for_status()
-        .map_err(|error| {
-            format!(
-                "GitHub release {tag} check failed: {}",
-                with_sources(&error)
-            )
-        })?
-        .json()
-        .map_err(|error| {
-            format!(
-                "Could not parse GitHub release {tag}: {}",
-                with_sources(&error)
-            )
-        })?;
-
+    if let Some(manifest) = download_manifest(
+        &client,
+        &source.release_asset_url(tag, &versioned_manifest_asset_name(tag)),
+        &format!("Could not check GitHub release {tag}"),
+        &format!("GitHub release {tag} check failed"),
+    )? {
+        return Ok(Some(manifest));
+    }
+    let release = fetch_api_release_by_tag(&client, &source.api_release_by_tag_url(tag), tag)?;
     fetch_manifest_if_available(&client, &release)
 }
 
@@ -369,36 +493,70 @@ fn select_manifest_platform(
             manifest.version, release.tag_name
         ));
     }
+    let name = release
+        .name
+        .unwrap_or_else(|| "Unnamed release".to_string());
+    manifest_platform_release(manifest, platform, name, release.html_url, |archive| {
+        release
+            .assets
+            .iter()
+            .find(|asset| asset.name == archive)
+            .map(|asset| asset.browser_download_url.clone())
+            .ok_or_else(|| {
+                format!(
+                    "Manifest {} references archive {archive}, but no matching GitHub asset was found",
+                    manifest.version
+                )
+            })
+    })
+}
+
+/// The release `manifest` describes, read without the API: its version is
+/// its tag, and its page and archive are at the addresses GitHub gives every
+/// release. Its name is the one DRH's release workflow gives it.
+fn platform_release_from_manifest(
+    source: &ReleaseSource,
+    platform: Platform,
+    manifest: &ReleaseManifest,
+) -> Result<PlatformRelease, String> {
+    let tag = paths::safe_file_name(manifest.version.trim(), "Manifest version")?;
+    manifest_platform_release(
+        manifest,
+        platform,
+        format!("Dungeon Rampage Haxe {tag}"),
+        source.release_page_url(tag),
+        |archive| Ok(source.release_asset_url(tag, archive)),
+    )
+}
+
+/// `platform`'s archive in `manifest`, downloaded from the address
+/// `download_url` gives for its name.
+fn manifest_platform_release(
+    manifest: &ReleaseManifest,
+    platform: Platform,
+    name: String,
+    html_url: String,
+    download_url: impl FnOnce(&str) -> Result<String, String>,
+) -> Result<PlatformRelease, String> {
     let manifest_platform = manifest.platform(platform)?;
     validate_manifest_archive_name(&manifest_platform.archive)?;
     let sha256 = validate_sha256(
         &manifest_platform.sha256,
         &format!("Manifest {} SHA-256", manifest.version),
     )?;
-    let asset = release
-        .assets
-        .iter()
-        .find(|asset| asset.name == manifest_platform.archive)
-        .ok_or_else(|| {
-            format!(
-                "Manifest {} references archive {}, but no matching GitHub asset was found",
-                manifest.version, manifest_platform.archive
-            )
-        })?;
+    let download_url = download_url(&manifest_platform.archive)?;
 
     Ok(PlatformRelease {
         version: manifest.version.clone(),
-        name: release
-            .name
-            .unwrap_or_else(|| "Unnamed release".to_string()),
-        html_url: release.html_url,
+        name,
+        html_url,
         metadata_source: ReleaseMetadataSource::Manifest,
         launch_options: manifest.launch_options.clone(),
         steam_buildid: resolve_steam_buildid(&manifest.version, manifest.steam_buildid),
         asset: ReleaseAsset {
             platform_id: platform.id().to_string(),
             name: manifest_platform.archive.clone(),
-            download_url: asset.browser_download_url.clone(),
+            download_url,
             size: manifest_platform.size,
             digest: Some(format!("sha256:{sha256}")),
         },
@@ -455,8 +613,223 @@ fn validate_manifest_archive_name(name: &str) -> Result<(), String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::mods::test_server::serve_with;
+    use reqwest::header::HeaderValue;
 
     const TEST_SHA256: &str = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
+
+    fn linux_manifest(version: &str, archive: &str) -> Vec<u8> {
+        format!(
+            r#"{{
+                "version": "{version}",
+                "platforms": {{
+                    "linux-x64": {{
+                        "archive": "{archive}",
+                        "sha256": "{TEST_SHA256}",
+                        "size": 123
+                    }}
+                }}
+            }}"#
+        )
+        .into_bytes()
+    }
+
+    #[test]
+    fn reads_the_latest_release_from_its_fixed_name_manifest_without_the_api() {
+        let server = serve_with(|_| {
+            vec![(
+                "/manifest.json".to_string(),
+                linux_manifest("V21", "Dungeon.Rampage.Haxe.V21.Linux.tar.gz"),
+            )]
+        });
+
+        // The API is not served: a request to it would fail the check.
+        let release = latest_platform_release_from(
+            &format!("{server}/manifest.json"),
+            &format!("{server}/api/releases/latest"),
+            &ReleaseSource::drh(),
+            Platform::LinuxX64,
+            false,
+        )
+        .unwrap();
+
+        assert_eq!(release.version, "V21");
+        assert_eq!(release.name, "Dungeon Rampage Haxe V21");
+        assert_eq!(release.metadata_source, ReleaseMetadataSource::Manifest);
+        assert_eq!(
+            release.html_url,
+            "https://github.com/Tutez64/Dungeon-Rampage-Haxe/releases/tag/V21"
+        );
+        assert_eq!(
+            release.asset.download_url,
+            "https://github.com/Tutez64/Dungeon-Rampage-Haxe/releases/download/V21/Dungeon.Rampage.Haxe.V21.Linux.tar.gz"
+        );
+        assert_eq!(release.asset.size, 123);
+        assert_eq!(
+            release.asset.digest.as_deref(),
+            Some(format!("sha256:{TEST_SHA256}").as_str())
+        );
+    }
+
+    #[test]
+    fn reads_a_latest_release_without_the_fixed_name_manifest_from_the_api() {
+        let server = serve_with(|address| {
+            let release = format!(
+                r#"{{
+                    "tag_name": "V20",
+                    "name": "Dungeon Rampage Haxe V20",
+                    "html_url": "https://example.test/V20",
+                    "assets": [
+                        {{
+                            "name": "Dungeon.Rampage.Haxe.V20.Linux.tar.gz",
+                            "browser_download_url": "{address}/linux.tar.gz",
+                            "size": 20,
+                            "digest": "sha256:{TEST_SHA256}"
+                        }},
+                        {{
+                            "name": "Dungeon.Rampage.Haxe.V20.manifest.json",
+                            "browser_download_url": "{address}/versioned-manifest.json",
+                            "size": 1
+                        }}
+                    ]
+                }}"#
+            );
+            vec![
+                ("/api/releases/latest".to_string(), release.into_bytes()),
+                (
+                    "/versioned-manifest.json".to_string(),
+                    linux_manifest("V20", "Dungeon.Rampage.Haxe.V20.Linux.tar.gz"),
+                ),
+            ]
+        });
+        let latest = |include_manifest| {
+            latest_platform_release_from(
+                &format!("{server}/manifest.json"),
+                &format!("{server}/api/releases/latest"),
+                &ReleaseSource::drh(),
+                Platform::LinuxX64,
+                include_manifest,
+            )
+            .unwrap()
+        };
+
+        let checked = latest(false);
+        assert_eq!(checked.version, "V20");
+        assert_eq!(
+            checked.metadata_source,
+            ReleaseMetadataSource::GitHubAssetFallback
+        );
+        assert_eq!(checked.asset.download_url, format!("{server}/linux.tar.gz"));
+
+        let for_install = latest(true);
+        assert_eq!(for_install.metadata_source, ReleaseMetadataSource::Manifest);
+        assert_eq!(for_install.asset.size, 123);
+        assert_eq!(
+            for_install.asset.download_url,
+            format!("{server}/linux.tar.gz")
+        );
+    }
+
+    #[test]
+    fn rejects_a_tag_manifest_for_another_version() {
+        let server = serve_with(|_| {
+            vec![(
+                "/manifest.json".to_string(),
+                linux_manifest("V19", "Dungeon.Rampage.Haxe.V19.Linux.tar.gz"),
+            )]
+        });
+
+        let error = platform_release_by_tag_from(
+            &format!("{server}/manifest.json"),
+            &format!("{server}/api/releases/tags/V20"),
+            &ReleaseSource::drh(),
+            Platform::LinuxX64,
+            "V20",
+        )
+        .unwrap_err();
+
+        assert!(error.contains("does not match GitHub release tag V20"));
+    }
+
+    #[test]
+    fn rejects_a_manifest_version_that_is_not_a_tag() {
+        let manifest = ReleaseManifest::parse(&String::from_utf8_lossy(&linux_manifest(
+            "../V21",
+            "Dungeon.Rampage.Haxe.V21.Linux.tar.gz",
+        )))
+        .unwrap();
+
+        let error =
+            platform_release_from_manifest(&ReleaseSource::drh(), Platform::LinuxX64, &manifest)
+                .unwrap_err();
+
+        assert!(error.contains("not a file name"));
+    }
+
+    fn rate_limit_headers(pairs: &[(&'static str, &str)]) -> HeaderMap {
+        let mut headers = HeaderMap::new();
+        for (name, value) in pairs {
+            headers.insert(*name, HeaderValue::from_str(value).unwrap());
+        }
+        headers
+    }
+
+    #[test]
+    fn says_when_the_hourly_requests_come_back() {
+        let now = UNIX_EPOCH + Duration::from_secs(1_000_000);
+        let headers = rate_limit_headers(&[
+            ("x-ratelimit-limit", "60"),
+            ("x-ratelimit-remaining", "0"),
+            ("x-ratelimit-reset", "1001380"),
+        ]);
+
+        let message = rate_limit_message(StatusCode::FORBIDDEN, &headers, now).unwrap();
+
+        assert_eq!(
+            message,
+            "this network has used up the 60 requests an hour GitHub allows without an account, shared by everyone on the same internet address. Try again in 23 minutes."
+        );
+    }
+
+    #[test]
+    fn says_to_wait_a_minute_for_a_reset_already_past() {
+        let now = UNIX_EPOCH + Duration::from_secs(1_000_000);
+        let headers = rate_limit_headers(&[
+            ("x-ratelimit-remaining", "0"),
+            ("x-ratelimit-reset", "999990"),
+        ]);
+
+        let message = rate_limit_message(StatusCode::TOO_MANY_REQUESTS, &headers, now).unwrap();
+
+        assert!(message.contains("used up the requests an hour"));
+        assert!(message.ends_with("Try again in a minute."));
+    }
+
+    #[test]
+    fn says_to_wait_for_too_many_requests_at_once() {
+        let headers = rate_limit_headers(&[("retry-after", "150")]);
+
+        let message =
+            rate_limit_message(StatusCode::FORBIDDEN, &headers, SystemTime::now()).unwrap();
+
+        assert_eq!(
+            message,
+            "GitHub received too many requests from this network at once. Try again in 3 minutes."
+        );
+    }
+
+    #[test]
+    fn leaves_other_refusals_to_their_status() {
+        let remaining = rate_limit_headers(&[("x-ratelimit-remaining", "12")]);
+        let exhausted = rate_limit_headers(&[("x-ratelimit-remaining", "0")]);
+
+        assert!(rate_limit_message(StatusCode::FORBIDDEN, &remaining, SystemTime::now()).is_none());
+        assert!(rate_limit_message(StatusCode::NOT_FOUND, &exhausted, SystemTime::now()).is_none());
+        assert!(
+            rate_limit_message(StatusCode::FORBIDDEN, &HeaderMap::new(), SystemTime::now())
+                .is_none()
+        );
+    }
 
     #[test]
     fn selects_asset_matching_platform_naming_rule() {

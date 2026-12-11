@@ -19,5 +19,5 @@ pub mod run;
 pub mod sources;
 pub mod submit;
 #[cfg(test)]
-mod test_server;
+pub(crate) mod test_server;
 pub mod version;

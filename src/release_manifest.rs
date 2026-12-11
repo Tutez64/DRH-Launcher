@@ -138,8 +138,18 @@ pub struct ManifestGameArgument {
     pub in_game: bool,
 }
 
+/// The name every DRH release's manifest is also attached under, the same
+/// in each release, so that the latest one is a download from github.com
+/// rather than a request to its API.
+pub const FIXED_MANIFEST_ASSET_NAME: &str = "manifest.json";
+
+/// The name each DRH release's manifest is attached under, with its version.
+pub fn versioned_manifest_asset_name(version: &str) -> String {
+    format!("Dungeon.Rampage.Haxe.{version}.manifest.json")
+}
+
 pub fn is_manifest_asset_name(name: &str, version: &str) -> bool {
-    name == "manifest.json" || name == format!("Dungeon.Rampage.Haxe.{version}.manifest.json")
+    name == FIXED_MANIFEST_ASSET_NAME || name == versioned_manifest_asset_name(version)
 }
 
 pub fn normalize_sha256(value: &str) -> String {

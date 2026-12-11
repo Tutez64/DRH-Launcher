@@ -68,6 +68,33 @@ impl ReleaseSource {
             self.owner, self.repo, tag
         )
     }
+
+    /// The page of release `tag`.
+    pub fn release_page_url(&self, tag: &str) -> String {
+        self.web_url(&["releases", "tag", tag])
+    }
+
+    /// File `name` of release `tag`. A download from github.com: GitHub's
+    /// limit of API requests without an account does not count it.
+    pub fn release_asset_url(&self, tag: &str, name: &str) -> String {
+        self.web_url(&["releases", "download", tag, name])
+    }
+
+    /// File `name` of the latest release: GitHub redirects to that release's
+    /// file, and leaves out pre-releases and drafts as the API's
+    /// `releases/latest` does.
+    pub fn latest_release_asset_url(&self, name: &str) -> String {
+        self.web_url(&["releases", "latest", "download", name])
+    }
+
+    fn web_url(&self, segments: &[&str]) -> String {
+        let mut url = reqwest::Url::parse("https://github.com").expect("github.com is a URL");
+        url.path_segments_mut()
+            .expect("an https URL has a path")
+            .extend([self.owner, self.repo])
+            .extend(segments);
+        url.into()
+    }
 }
 
 #[cfg(test)]
@@ -95,6 +122,28 @@ mod tests {
         assert_eq!(
             source.api_release_by_tag_url("v1.2.3"),
             "https://api.github.com/repos/Tutez64/DRH-Launcher/releases/tags/v1.2.3"
+        );
+    }
+
+    #[test]
+    fn builds_download_urls_outside_the_api() {
+        let source = ReleaseSource::drh();
+
+        assert_eq!(
+            source.latest_release_asset_url("manifest.json"),
+            "https://github.com/Tutez64/Dungeon-Rampage-Haxe/releases/latest/download/manifest.json"
+        );
+        assert_eq!(
+            source.release_asset_url("V20", "Dungeon.Rampage.Haxe.V20.Linux.tar.gz"),
+            "https://github.com/Tutez64/Dungeon-Rampage-Haxe/releases/download/V20/Dungeon.Rampage.Haxe.V20.Linux.tar.gz"
+        );
+        assert_eq!(
+            source.release_page_url("V21-preview.1"),
+            "https://github.com/Tutez64/Dungeon-Rampage-Haxe/releases/tag/V21-preview.1"
+        );
+        assert_eq!(
+            source.release_asset_url("V20", "a b#c?.zip"),
+            "https://github.com/Tutez64/Dungeon-Rampage-Haxe/releases/download/V20/a%20b%23c%3F.zip"
         );
     }
 

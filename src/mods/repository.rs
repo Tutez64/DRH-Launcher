@@ -134,9 +134,9 @@ pub(crate) fn latest_entry_from(api: &str, source: &str) -> Result<Entry, String
             "{source} has no published release, or is not a public repository."
         ));
     }
-    let release: Release = response
-        .error_for_status()
-        .and_then(|response| response.json())
+    let release: Release = crate::github_releases::api_success(response)
+        .map_err(|error| format!("Could not read the latest release of {source}: {error}"))?
+        .json()
         .map_err(|error| {
             format!(
                 "Could not read the latest release of {source}: {}",
