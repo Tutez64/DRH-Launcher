@@ -2708,31 +2708,6 @@ export component AppWindow inherits Window {
                                     }
 
                                     SettingsCard {
-                                        title: "Storage";
-                                        description: "Location used for managed data, downloaded archives, logs, and Dungeon Rampage Haxe.";
-
-                                        Text {
-                                            text: root.install-folder-path;
-                                            font-size: Theme.text-size(13px);
-                                            color: Theme.text-body;
-                                            wrap: word-wrap;
-                                        }
-
-                                        HorizontalLayout {
-                                            spacing: 10px;
-                                            alignment: start;
-
-                                            SecondaryButton {
-                                                text: "Open folder";
-                                                enabled: root.open-install-folder-enabled;
-                                                clicked => {
-                                                    root.open-install-folder();
-                                                }
-                                            }
-                                        }
-                                    }
-
-                                    SettingsCard {
                                         title: "Steam";
                                         description: "DRH connects to the official servers via Steam, which has to be running. The launcher can start it in the background each time it opens. Home also offers to start it when it is not running.";
 
@@ -2754,6 +2729,44 @@ export component AppWindow inherits Window {
                                             checked: !root.hide-official-ownership-notice;
                                             toggled(checked) => {
                                                 root.hide-official-ownership-notice = !checked;
+                                            }
+                                        }
+                                    }
+
+                                    SettingsCard {
+                                        title: "DRH previews";
+                                        description: "Previews come out before a release, for players to try them and report what goes wrong: they can have bugs a release does not. With this on, Home offers the latest preview when it is newer than the latest release. Turned off, Home offers to go back to the release.";
+
+                                        LaunchOptionToggle {
+                                            text: "Offer previews of DRH";
+                                            checked: root.drh-previews;
+                                            toggled(checked) => {
+                                                root.drh-previews = checked;
+                                            }
+                                        }
+                                    }
+
+                                    SettingsCard {
+                                        title: "Storage";
+                                        description: "Location used for managed data, downloaded archives, logs, and Dungeon Rampage Haxe.";
+
+                                        Text {
+                                            text: root.install-folder-path;
+                                            font-size: Theme.text-size(13px);
+                                            color: Theme.text-body;
+                                            wrap: word-wrap;
+                                        }
+
+                                        HorizontalLayout {
+                                            spacing: 10px;
+                                            alignment: start;
+
+                                            SecondaryButton {
+                                                text: "Open folder";
+                                                enabled: root.open-install-folder-enabled;
+                                                clicked => {
+                                                    root.open-install-folder();
+                                                }
                                             }
                                         }
                                     }
@@ -2790,19 +2803,6 @@ export component AppWindow inherits Window {
                                             font-size: Theme.text-size(13px);
                                             color: Theme.text-problem;
                                             wrap: word-wrap;
-                                        }
-                                    }
-
-                                    SettingsCard {
-                                        title: "DRH previews";
-                                        description: "Previews come out before a release, for players to try them and report what goes wrong: they can have bugs a release does not. With this on, Home offers the latest preview when it is newer than the latest release. Turned off, Home offers to go back to the release.";
-
-                                        LaunchOptionToggle {
-                                            text: "Offer previews of DRH";
-                                            checked: root.drh-previews;
-                                            toggled(checked) => {
-                                                root.drh-previews = checked;
-                                            }
                                         }
                                     }
 

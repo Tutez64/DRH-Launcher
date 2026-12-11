@@ -957,16 +957,15 @@ The launcher must not copy, patch, or verify overlay files inside
 - `Logs`
 - `About`
 
-`General` should include:
+`General` shows, in this order, what players change most first: the four cards a window of the default size shows without scrolling are Steam, the notice, previews and Storage.
 
-- the install directory, described as the folder that contains launcher data, downloads, logs and `Dungeon Rampage Haxe/`
-- an action to open the install directory
-- an `Application` card for Linux AppImage installation or repair when needed
-- the active AppImage path and an action to open its folder
-- installed Linux AppImage management under advanced settings
-- `download_cache_limit`, with clear help text explaining that it controls how many verified release archives are kept in `data/downloads/` for faster reinstalls, repairs and rollbacks
-- `Offer previews of DRH`, off by default, described in [Previews](#previews)
-- an advanced section, collapsed by default, for diagnostics-only details such as the `config.json` location
+- an `Application` card for Linux AppImage installation or repair when needed, with the active AppImage path and an action to open its folder
+- `Steam`: whether the launcher starts Steam when it opens
+- `Official Dungeon Rampage notice`: whether Home shows it
+- `DRH previews`: `Offer previews of DRH`, off by default, described in [Previews](#previews)
+- `Storage`: the install directory, described as the folder that contains launcher data, downloads, logs and `Dungeon Rampage Haxe/`, and an action to open it
+- `Download cache`: `download_cache_limit`, with clear help text explaining that it controls how many verified release archives are kept in `data/downloads/` for faster reinstalls, repairs and rollbacks
+- an advanced section, collapsed by default, for diagnostics-only details such as the `config.json` location, and the installed Linux AppImage's management
 
 `Logs` should include:
 

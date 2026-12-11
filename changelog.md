@@ -19,6 +19,7 @@ In each section, what matters to the most players comes first. What only people 
 - Buttons, pages, menus and dialogs fade from one state to the next in place of switching at once.
 - Each status says what it means by its color: gold, from the frame of the game's icon, for what you have (an installed version, a mod of the Catalog you have, Home's "You are up to date"), orange for something to do or under way (a newer version, an update), red for what went wrong, gray for the rest ("Older", "Pre-release", "Unavailable"). Home's line under the main button follows it, and every error reads in the same red, which color-blind eyes also tell from the orange.
 - Options refuses to save a pre-launch command whose program cannot be found, and a launch that fails on it says so: it only said "program not found", which read as if DRH itself were missing.
+- Settings starts with what you are most likely to change: Steam, the official game's notice and previews, then the storage folder and the download cache, which came first and in the middle.
 
 ### Fixed
 
