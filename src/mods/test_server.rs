@@ -38,3 +38,20 @@ pub fn serve_with(files: impl FnOnce(&str) -> Vec<(String, Vec<u8>)>) -> String 
     });
     format!("http://{address}")
 }
+
+/// Answers each request with what `answer` makes of it, a whole HTTP
+/// response, for the tests that need headers or a status of their own.
+pub fn serve_answers(answer: impl Fn(&str) -> Vec<u8> + Send + 'static) -> String {
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let address = listener.local_addr().unwrap();
+    std::thread::spawn(move || {
+        for stream in listener.incoming() {
+            let mut stream = stream.unwrap();
+            let mut request = [0_u8; 4096];
+            let read = stream.read(&mut request).unwrap();
+            let response = answer(&String::from_utf8_lossy(&request[..read]));
+            let _ = stream.write_all(&response);
+        }
+    });
+    format!("http://{address}")
+}

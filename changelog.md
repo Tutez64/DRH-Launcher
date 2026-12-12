@@ -4,6 +4,7 @@ In each section, what matters to the most players comes first. What only people 
 
 ### Added
 
+- Mods, in the sidebar, shows what came since you last opened it, marked as the page marks it: ⚠ for a problem (a mod the last game failed, a dependency missing), `Update` for updates, `NEW` for mods new in the catalog once you have mods of your own. Opening Mods takes it down, and what it showed is not shown again until something changes. If you never opened Mods, `NEW` points at it, once. The launcher checks the index at startup and every hour, without GitHub's API.
 - DRH previews: versions of DRH to try before their release, to find what goes wrong in them sooner. With `Offer previews of DRH` on in Settings, Home offers the latest preview when it is newer than the latest release. The release you had before your first preview stays ready to restore, from one preview to the next. Turn the option off, and Home's Update goes back to the latest release, in a moment when it is the one kept to restore. Versions marks previews as `Preview`, and `Latest` stays on the latest release.
 - The pre-launch command can set environment variables for DRH, written `NAME=value` before the program as in a shell, such as `DRH_RENDER_THREADS=1 prime-run`, or alone, such as `DRH_RENDER_THREADS=1`, to start DRH directly with them. The game's log shows them at the start of its command.
 
@@ -19,6 +20,8 @@ In each section, what matters to the most players comes first. What only people 
 - Buttons, pages, menus and dialogs fade from one state to the next in place of switching at once.
 - Each status says what it means by its color: gold, from the frame of the game's icon, for what you have (an installed version, a mod of the Catalog you have, Home's "You are up to date"), orange for something to do or under way (a newer version, an update), red for what went wrong, gray for the rest ("Older", "Pre-release", "Unavailable"). Home's line under the main button follows it, and every error reads in the same red, which color-blind eyes also tell from the orange.
 - Options refuses to save a pre-launch command whose program cannot be found, and a launch that fails on it says so: it only said "program not found", which read as if DRH itself were missing.
+- A mod built for another version of DRH than yours shows it in yellow (`DRH 20`) rather than with an orange ⚠, which is left to what asks for an action: such a mod often keeps working, and right after a DRH release most mods built on the game's code showed one. Installing one no longer asks to confirm. If the last game failed it, its `⚠ failed` says it was built for another version, which may be why.
+- The Mods page loads the index at once when it has not changed: the launcher only asks whether it did, a few hundred bytes in place of the whole index.
 - Settings starts with what you are most likely to change: Steam, the official game's notice and previews, then the storage folder and the download cache, which came first and in the middle.
 
 ### Fixed

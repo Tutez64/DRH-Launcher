@@ -98,7 +98,9 @@ The intended managed content layout is:
     mods.json         # how each mod in mods/ got there: index, zip or repository, and whether as a dependency; every mod's place in the order
     mod-staging/      # mod versions downloaded before they replace the installed ones
     mod-index.json    # the last mod index fetched, for the Mods page offline
+    mod-index.json.etag    # the ETag it came with, to ask only whether the index changed
     mod-catalog-seen.json  # the catalog's mods already listed, to mark the new ones
+    mods-noticed.json # what the sidebar's Mods badge had to show when the page was last open
     mod-cache/        # --run-mod: indexed mod versions, one folder each
     run-mod/          # --run-mod: the mods folder it composes, rebuilt each run but its data/
     run-mod-zip/      # --run-mod on a zip: the zip extracted
@@ -806,7 +808,15 @@ store.
   compat, `uses`). For each mod, the page shows, installs and offers as
   an update the version the dependency rule above would pick for it.
   Version and `drh` warnings follow the game document and never block
-  Play. `author` is never shown alone: next to it, the
+  Play. A mod's labels have four levels: neutral (`extends`,
+  `dependency`), a yellow warning, without ⚠, for what may keep it from
+  working with nothing to do about it yet (built for another DRH tag,
+  `DRH 20`: such a mod often keeps working, and right after a DRH release
+  most `extends` mods would carry a problem otherwise), an orange ⚠ for
+  what asks for an action (a dependency missing, `⚠ failed`), and red for
+  what the player should know before trusting it (`not reviewed`). A
+  mod's `⚠ failed` says in its tooltip when it was built for another DRH
+  tag, which may be why. `author` is never shown alone: next to it, the
   GitHub owner of the mod's repository (the index entry's `source`, or
   the repository link it was installed from), once when they are the
   same. Search covers the name, the `id` and that owner, not `author`, which anyone can write; each tab keeps its own search, sort, open page and scroll position. Each list has a sort, the one last chosen (`mods_sort` in `config.json`). Installed: the load order (the only one that shows the arrows to change it), the name, or the mods with an update first. Catalog: the downloads of every version together, which it starts with, those of the offered version, when the first version was published, when the offered one was, or the name. The first sort is for who opens the catalog for the first time; neither date is, so that the default order rewards no one for releasing often. Sorted by name, a search lists first the names that start with it, then those that contain it. The dates and download counts are the index's (`published` and `downloads` on each version, which `--build-index` reads from the mod's GitHub releases): a card shows its downloads as `all versions (offered version)` and the date it is sorted on, a mod's page says both; a mod the index counts nothing for shows none and sorts last. The Installed list can show only the enabled mods (**Hide disabled**, kept in `config.json`): a mod disabled from it stays listed until the list is left, for its row not to vanish under the click, and the arrows then move a mod past those not listed, which keep their places. The Catalog can list only the mods that are not installed (**Hide installed**, kept in `config.json`); the count beside the search then reads `5 of 26 mods`, as it does for a search, and a mod installed from its page keeps that page open, leaving the list once it is closed. There is no filter on the DRH a mod was built for: that label is a warning, not a verdict, and right after a DRH release it would hide most of the catalog. A mod that joined the catalog since the user last had it listed is marked: the Catalog tab counts them (`Catalog · 2 new`) until it is opened, and their cards carry a filled `NEW` mark after their name until the launcher closes, or until it is opened on newer ones, which are then the ones marked: the count is the marks to find. The launcher keeps the ids it has listed (`data/mod-catalog-seen.json`) rather than a date, since a mod joins the index days after its release was published; the first time, none is new. A mod installed from a
@@ -850,8 +860,8 @@ store.
 - an action that installs, updates or enables other mods (the `api`
   aside), or would add
   problems (a needed mod disabled or
-  uninstalled, a mod or dependency not built for the installed DRH, a
-  dependency missing or not fitting), lists them and asks first;
+  uninstalled, a dependency missing or not fitting; not the yellow
+  warning of a mod built for another DRH tag), lists them and asks first;
   uninstalling always asks. Actions and their warnings go to the launcher
   log; a failed one shows in a line above the list, until dismissed or an
   action succeeds.
@@ -867,6 +877,33 @@ store.
   the problems they would add, as any action. One that fails does not
   stop the others; the line above the list then says which were updated
   and which were not
+- show by Mods in the sidebar what the page has that it did not have
+  when it was last open, marked as the page marks it and without a count,
+  which the page's tabs give: ⚠, outlined as a label, for the problems
+  (an enabled mod's ⚠ labels, and the mods the last game failed or
+  skipped; not the yellow warnings), `Update` or `Updates`, in the words
+  and color of a card's status, for the updates, each by the version it
+  brings, and `NEW`, filled as on a card, for the catalog's mods not
+  listed yet, only for a player with mods of their own, the official
+  `api` aside. The most pressing only. Opening the page, whatever its
+  tab, takes the badge down: what it had then (`data/mods-noticed.json`)
+  is not shown again, so a badge never stays on what the player chose to
+  leave as it is; a problem that went away and came back, or a newer
+  version of a mod already offered an update, shows again. A player who
+  never opened the page since the badge exists gets `NEW` once DRH is
+  installed, until they open it, and nothing more about new
+  mods while they have none; one who had opened it before (the catalog's
+  `mod-catalog-seen.json`, or mods installed) gets the badge for all the
+  page has. The page's own counts and labels do not change. The launcher
+  reads what is installed and the index's copy at startup, fetches the
+  index then and every hour, and reads the installed DRH and the last
+  game's report every minute and when a game exits. These fetches are of
+  the index alone, which is on GitHub Pages, and ask only whether it
+  changed (its `ETag`): the index is rebuilt about once a day. They never
+  ask GitHub's API: the latest release of a mod installed from its
+  repository is read with the page's own fetch, as before, and its update
+  shows in the badge from then on. Neither do they resolve the
+  dependencies again, which only the page does
 - open the mods folder. **More mods** links to Discord to share a mod
   idea and to the game repository's `docs/making-a-mod.md`, then, set
   apart, installs from a local zip or from a GitHub repository link. A mod installed either
@@ -907,7 +944,7 @@ store.
   with the process state, and a mod gets `⚠ failed`, `⚠ skipped`,
   `interpreted` or `mixed` (the `error` in its tooltip) while it is
   enabled in the version that ran. A file from another DRH tag is
-  ignored. Read when the page is shown, every 2 s while a game started
+  ignored; a preview writes its tag as `21-preview.1`, read as 21. Read when the page is shown, every 2 s while a game started
   with the mods folder runs, and once it exits. Delete `last-run.json` before each Play with
   `--mods-dir` (`--play` included), so a file present is this run's.
   A missing file means the game is still booting while the process is

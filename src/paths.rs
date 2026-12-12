@@ -84,6 +84,12 @@ pub fn mod_catalog_seen_file(install_dir: &std::path::Path) -> PathBuf {
     data_dir(install_dir).join("mod-catalog-seen.json")
 }
 
+/// What the sidebar's badge had to show when the Mods page was last open,
+/// for it to show only what came since.
+pub fn mods_noticed_file(install_dir: &std::path::Path) -> PathBuf {
+    data_dir(install_dir).join("mods-noticed.json")
+}
+
 /// Mod versions downloaded before they replace the installed ones.
 pub fn mod_staging_dir(install_dir: &std::path::Path) -> PathBuf {
     data_dir(install_dir).join("mod-staging")

@@ -25,6 +25,7 @@ import {
     ModRow,
     ModTag,
     ModTagView,
+    NavBadgeKind,
     NavButton,
     NumericTextField,
     PlayButton,
@@ -645,6 +646,9 @@ export component AppWindow inherits Window {
     in property <string> mods-index-status;
     // How many installed mods have an update.
     in property <int> mods-updates;
+    // What the Mods page has to show since it was last open, by the sidebar.
+    in property <string> mods-badge;
+    in property <NavBadgeKind> mods-badge-kind: NavBadgeKind.none;
     in property <string> selected-mod-title: "No mod selected";
     in property <string> selected-mod-description;
     in property <string> selected-mod-author;
@@ -1042,6 +1046,8 @@ export component AppWindow inherits Window {
                     text: "Mods";
                     icon: @image-url("icons/nav-mods.svg");
                     active: root.active-page == 3;
+                    badge: root.mods-badge;
+                    badge-kind: root.mods-badge-kind;
                     clicked => {
                         root.help-menu-open = false;
                         root.active-page = 3;

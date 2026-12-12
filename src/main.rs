@@ -2011,6 +2011,7 @@ fn run(startup_notice: Option<String>, confirm_mods: bool) -> Result<(), slint::
         Arc::clone(&app_shutting_down),
         Arc::clone(&latest_launcher_update),
     );
+    mods_page.watch();
     start_official_buildid_check(
         ui.as_weak(),
         config.borrow().clone(),

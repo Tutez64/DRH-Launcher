@@ -2,11 +2,12 @@
 
 use std::collections::BTreeMap;
 use std::fs;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::time::Duration;
 
+use reqwest::StatusCode;
 use reqwest::blocking::Client;
-use reqwest::header::USER_AGENT;
+use reqwest::header::{ETAG, IF_NONE_MATCH, USER_AGENT};
 use serde::{Deserialize, Serialize};
 
 use super::manifest::{MAX_AUTHOR_CHARS, MAX_DESCRIPTION_CHARS, MAX_NAME_CHARS, shortened};
@@ -124,15 +125,12 @@ impl Index {
     }
 
     /// Fetches the index and keeps a copy in `cache`, for when it cannot be
-    /// fetched.
+    /// fetched. With a copy, it only asks whether the index changed since,
+    /// by the `ETag` it came with: unchanged, the answer is a few hundred
+    /// bytes rather than the whole index, and the copy is the index. The
+    /// launcher asks every hour, and the index changes about once a day.
     pub fn fetch_and_cache(cache: &Path) -> Result<Self, String> {
-        let text = fetch_text()?;
-        let index = Self::parse(&text)?;
-        if let Some(parent) = cache.parent() {
-            let _ = fs::create_dir_all(parent);
-        }
-        let _ = fs::write(cache, &text);
-        Ok(index)
+        fetch_and_cache_from(&index_url(), cache)
     }
 
     /// The copy `fetch_and_cache` kept, if it still reads.
@@ -151,6 +149,61 @@ impl Index {
         versions.sort_by_key(|entry| std::cmp::Reverse(entry.parsed_version()));
         versions
     }
+}
+
+fn fetch_and_cache_from(url: &str, cache: &Path) -> Result<Index, String> {
+    let etag_file = etag_file(cache);
+    let cached = Index::cached(cache);
+    let etag = cached
+        .as_ref()
+        .and_then(|_| fs::read_to_string(&etag_file).ok())
+        .map(|etag| etag.trim().to_string())
+        .filter(|etag| !etag.is_empty());
+    let failed = |error: reqwest::Error| {
+        format!(
+            "Could not fetch the mod index {url}: {}",
+            with_sources(&error)
+        )
+    };
+    let mut request = http_client()?.get(url).header(USER_AGENT, "DRH-Launcher");
+    if let Some(etag) = &etag {
+        request = request.header(IF_NONE_MATCH, etag);
+    }
+    let response = request.send().map_err(failed)?;
+    if response.status() == StatusCode::NOT_MODIFIED
+        && let Some(index) = cached
+    {
+        return Ok(index);
+    }
+    let etag = response
+        .headers()
+        .get(ETAG)
+        .and_then(|etag| etag.to_str().ok())
+        .map(str::to_string);
+    let text = response
+        .error_for_status()
+        .and_then(|response| response.text())
+        .map_err(failed)?;
+    let index = Index::parse(&text)?;
+    // Whole or not at all: the page and the sidebar's badge may both fetch
+    // the index at once. The tag only with the copy it is for: a copy left
+    // as it was must not pass for the index the tag names.
+    match (crate::atomic_file::write(cache, text.as_bytes()), etag) {
+        (Ok(()), Some(etag)) => {
+            let _ = fs::write(&etag_file, etag);
+        }
+        _ => {
+            let _ = fs::remove_file(&etag_file);
+        }
+    }
+    Ok(index)
+}
+
+/// Beside the copy of the index: the `ETag` it came with.
+fn etag_file(cache: &Path) -> PathBuf {
+    let mut name = cache.as_os_str().to_owned();
+    name.push(".etag");
+    PathBuf::from(name)
 }
 
 fn fetch_text() -> Result<String, String> {
@@ -187,6 +240,84 @@ mod tests {
             "url": "https://github.com/me/m/releases/download/v1/m.zip",
             "size": 1, "sha256": "00", "source": "https://github.com/me/m"
         })
+    }
+
+    #[test]
+    fn asks_only_whether_the_index_changed_once_it_has_a_copy() {
+        use crate::mods::test_server::serve_answers;
+        use std::sync::{Arc, Mutex};
+
+        let index = |version: &str| {
+            serde_json::json!({"format": 1, "entries": [entry("m", version)]}).to_string()
+        };
+        // The index the server holds, and its tag.
+        let held = Arc::new(Mutex::new((index("1.0.0"), "\"one\"".to_string())));
+        let asked = Arc::new(Mutex::new(Vec::new()));
+        let url = {
+            let (held, asked) = (Arc::clone(&held), Arc::clone(&asked));
+            serve_answers(move |request| {
+                let (body, etag) = held.lock().unwrap().clone();
+                let sent = request
+                    .lines()
+                    .find_map(|line| line.strip_prefix("if-none-match: "))
+                    .map(str::to_string);
+                asked.lock().unwrap().push(sent.clone());
+                if sent.as_deref() == Some(etag.as_str()) {
+                    return b"HTTP/1.1 304 Not Modified\r\nConnection: close\r\n\r\n".to_vec();
+                }
+                format!(
+                    "HTTP/1.1 200 OK\r\nETag: {etag}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+                    body.len()
+                )
+                .into_bytes()
+            })
+        };
+        let dir = tempfile::tempdir().unwrap();
+        let cache = dir.path().join("mod-index.json");
+        let version = |index: Index| index.entries[0].version.clone();
+
+        assert_eq!(
+            version(fetch_and_cache_from(&url, &cache).unwrap()),
+            "1.0.0"
+        );
+        assert_eq!(
+            version(fetch_and_cache_from(&url, &cache).unwrap()),
+            "1.0.0"
+        );
+        *held.lock().unwrap() = (index("1.1.0"), "\"two\"".to_string());
+        assert_eq!(
+            version(fetch_and_cache_from(&url, &cache).unwrap()),
+            "1.1.0"
+        );
+        assert_eq!(version(Index::cached(&cache).unwrap()), "1.1.0");
+
+        let one = Some("\"one\"".to_string());
+        assert_eq!(*asked.lock().unwrap(), [None, one.clone(), one]);
+    }
+
+    #[test]
+    fn asks_for_the_whole_index_when_its_copy_is_gone() {
+        use crate::mods::test_server::serve_answers;
+
+        let url = serve_answers(|request| {
+            assert!(!request.contains("if-none-match"));
+            let body = r#"{"format":1,"entries":[]}"#;
+            format!(
+                "HTTP/1.1 200 OK\r\nETag: \"t\"\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+                body.len()
+            )
+            .into_bytes()
+        });
+        let dir = tempfile::tempdir().unwrap();
+        let cache = dir.path().join("mod-index.json");
+        fs::write(etag_file(&cache), "\"t\"").unwrap();
+
+        assert!(
+            fetch_and_cache_from(&url, &cache)
+                .unwrap()
+                .entries
+                .is_empty()
+        );
     }
 
     #[test]

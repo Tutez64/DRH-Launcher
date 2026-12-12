@@ -27,7 +27,8 @@ use crate::mods::repository;
 use crate::mods::resolve::offered;
 use crate::mods::version::{Version, parse_tags, tag_number};
 use crate::{
-    AppWindow, ModCardView, ModTagKind, ModTagView, StatusKind, atomic_file, log_for_config, paths,
+    AppWindow, ModCardView, ModTagKind, ModTagView, NavBadgeKind, StatusKind, atomic_file,
+    log_for_config, paths,
 };
 
 /// The `api` the launcher builds on: shown without a `uses` label or warning.
@@ -153,6 +154,12 @@ struct Page {
     /// marked from then on, for the user to find them in the list, until
     /// newer ones take their place or the launcher closes.
     new: BTreeSet<String>,
+    /// What the sidebar's badge had to show, by `signals`, as of the last
+    /// time the page was open, kept in the install's data once `seen_read`.
+    /// None: the page was never open since the badge exists.
+    noticed: Option<BTreeSet<String>>,
+    /// A fetch of the index for the badge alone is running.
+    watching_index: bool,
     /// Counts the reads of a link or zip, so a cancelled one is dropped.
     elsewhere: u64,
     /// What the last one gave.
@@ -248,10 +255,47 @@ impl ModsPage {
                 on.follow_game()
             });
     }
+
+    /// Keeps the sidebar's badge up to date while the page is not open:
+    /// from what is installed and the index's copy at once, then with the
+    /// index fetched now and every hour, and the installed DRH and the last
+    /// game's report read every minute.
+    pub(crate) fn watch(&self) {
+        let context = &self.0;
+        let view = context.view();
+        if let Some(dir) = &view.install_dir {
+            let mut page = view.lock();
+            if page.index.is_none() {
+                page.index = Index::cached(&paths::mod_index_cache_file(dir));
+            }
+        }
+        view.rescan();
+        view.render_badge();
+        context.fetch_index_for_badge();
+        let on = context.clone();
+        context
+            .local_watch
+            .start(TimerMode::Repeated, LOCAL_WATCH_INTERVAL, move || {
+                on.read_local_state_for_badge();
+            });
+        let on = context.clone();
+        context
+            .index_watch
+            .start(TimerMode::Repeated, INDEX_WATCH_INTERVAL, move || {
+                on.fetch_index_for_badge();
+            });
+    }
 }
 
 /// How often the page reads the report while the game runs.
 const GAME_POLL_INTERVAL: Duration = Duration::from_secs(2);
+
+/// How often the badge reads the installed DRH and the last game's report.
+const LOCAL_WATCH_INTERVAL: Duration = Duration::from_secs(60);
+
+/// How often the badge fetches the index, which changes about once a day:
+/// unchanged, the answer is a few hundred bytes.
+const INDEX_WATCH_INTERVAL: Duration = Duration::from_secs(60 * 60);
 
 pub(crate) fn register(
     ui: &AppWindow,
@@ -266,6 +310,8 @@ pub(crate) fn register(
         page: Arc::default(),
         game_process: Rc::clone(game_process),
         game_poll: Rc::default(),
+        local_watch: Rc::default(),
+        index_watch: Rc::default(),
         after_disclosure: Rc::default(),
     };
     {
@@ -696,6 +742,11 @@ struct Context {
     game_process: Rc<RefCell<Option<RunningGame>>>,
     /// Runs while a game started with the mods folder does.
     game_poll: Rc<Timer>,
+    /// Reads again, for the sidebar's badge, what may change while the
+    /// page is not open: the installed DRH and the last game's report.
+    local_watch: Rc<Timer>,
+    /// Fetches the index again for the badge.
+    index_watch: Rc<Timer>,
     /// What the notice on playing with mods holds back until it is
     /// confirmed.
     after_disclosure: Rc<RefCell<Option<Deferred>>>,
@@ -731,6 +782,62 @@ impl Context {
             view.read_last_run();
             view.render();
         }
+    }
+
+    /// What may change while the page is not open, for the badge. Not while
+    /// an action runs on the mods, which reads them itself once done.
+    fn read_local_state_for_badge(&self) {
+        let view = self.view();
+        let Some(dir) = view.install_dir.clone() else {
+            return;
+        };
+        {
+            let mut page = view.lock();
+            if page.working.is_some() {
+                return;
+            }
+            page.tag = installed_tag(&dir);
+        }
+        view.read_last_run();
+        view.render_badge();
+    }
+
+    /// Fetches the index for the badge, without what only the page needs:
+    /// the dependencies resolved again, and the latest release of each mod
+    /// from its repository, which asks GitHub's API.
+    fn fetch_index_for_badge(&self) {
+        let view = self.view();
+        let Some(dir) = view.install_dir.clone() else {
+            return;
+        };
+        {
+            let mut page = view.lock();
+            if page.watching_index {
+                return;
+            }
+            page.watching_index = true;
+        }
+        let config = self.config.borrow().clone();
+        let app_shutting_down = Arc::clone(&self.app_shutting_down);
+        thread::spawn(move || {
+            let index = Index::fetch_and_cache(&paths::mod_index_cache_file(&dir));
+            {
+                let mut page = view.lock();
+                page.watching_index = false;
+                match index {
+                    Ok(index) => page.index = Some(index),
+                    // The page says so when it fetches the index itself.
+                    Err(error) => log(&dir, LogLevel::Info, &error),
+                }
+            }
+            crate::invoke_on_event_loop(&config, &app_shutting_down, move || {
+                if view.is_open() {
+                    view.render();
+                } else {
+                    view.render_badge();
+                }
+            });
+        });
     }
 
     fn view(&self) -> View {
@@ -1072,6 +1179,33 @@ impl View {
             .map_or(0, |ui| usize::from(ui.get_mods_page() == CATALOG as i32))
     }
 
+    fn is_open(&self) -> bool {
+        self.ui
+            .upgrade()
+            .is_some_and(|ui| ui.get_active_page() == MODS_PAGE)
+    }
+
+    /// Shows by the sidebar what the page has that it did not have when it
+    /// was last open; while it is open, notes what it has.
+    fn render_badge(&self) {
+        let (Some(ui), Some(dir)) = (self.ui.upgrade(), &self.install_dir) else {
+            return;
+        };
+        let open = ui.get_active_page() == MODS_PAGE;
+        let mut page = self.lock();
+        remember(&mut page, dir);
+        let current = signals(&page);
+        if open && page.noticed.as_ref() != Some(&current) {
+            if let Err(error) = write_noticed(dir, &current) {
+                log(dir, LogLevel::Warn, &format!("Mods: {error}"));
+            }
+            page.noticed = Some(current.clone());
+        }
+        let (text, kind) = badge(&page, &current);
+        ui.set_mods_badge(text.into());
+        ui.set_mods_badge_kind(kind);
+    }
+
     /// Selects the list's `row`; false when there is none.
     fn select_row(&self, row: i32) -> bool {
         let tab = self.tab();
@@ -1209,6 +1343,11 @@ impl View {
     }
 
     fn render(&self) {
+        self.render_page();
+        self.render_badge();
+    }
+
+    fn render_page(&self) {
         let Some(ui) = self.ui.upgrade() else {
             return;
         };
@@ -1217,12 +1356,14 @@ impl View {
         let installed_tag = page.tag;
 
         if let Some(dir) = &self.install_dir {
-            if !page.seen_read {
-                page.seen = read_seen(dir);
-                page.seen_read = true;
-            }
-            let listed = tab == CATALOG && ui.get_active_page() == MODS_PAGE;
-            if note_new(&mut page, listed)
+            remember(&mut page, dir);
+            // Only while the page is open: a catalog never listed starts from
+            // what it holds when the player first opens it, not from what the
+            // index held when the launcher fetched it for the badge.
+            let open = ui.get_active_page() == MODS_PAGE;
+            let listed = tab == CATALOG && open;
+            if open
+                && note_new(&mut page, listed)
                 && let Err(error) = write_seen(dir, page.seen.as_ref())
             {
                 log(dir, LogLevel::Warn, &format!("Mods: {error}"));
@@ -1454,6 +1595,10 @@ fn detail(page: &Page, id: &str, tag: Option<u32>) -> Detail {
 struct Issue {
     label: String,
     message: String,
+    /// It may keep the mod from working, but often does not, and there is
+    /// nothing to do about it yet: a yellow tag without ⚠, left out of the
+    /// sidebar's badge and of the problems an action is confirmed for.
+    warning: bool,
 }
 
 /// What may keep an installed mod from working. Its dependencies only
@@ -1464,12 +1609,14 @@ fn issues(page: &Page, m: &InstalledMod, tag: Option<u32>) -> Vec<Issue> {
         issues.push(Issue {
             label: "mod.json".to_string(),
             message: format!("{problem}: the game may fail it."),
+            warning: false,
         });
     }
     if let Some(reason) = yanked_reason(page, m) {
         issues.push(Issue {
             label: "withdrawn".to_string(),
             message: format!("This version was withdrawn from the index: {reason}"),
+            warning: false,
         });
     }
     issues.extend(drh_issue(m.drh.as_deref(), &m.uses, tag));
@@ -1484,10 +1631,12 @@ fn issues(page: &Page, m: &InstalledMod, tag: Option<u32>) -> Vec<Issue> {
                 message: format!(
                     "Needs {name} {requirement}, which is not installed: the game fails it."
                 ),
+                warning: false,
             },
             Some(_) if !page.enabled.contains(need) => Issue {
                 label: format!("needs {name}"),
                 message: format!("Needs {name}, which is disabled: the game fails it."),
+                warning: false,
             },
             Some(other)
                 if !Version::parse(&other.version)
@@ -1499,6 +1648,7 @@ fn issues(page: &Page, m: &InstalledMod, tag: Option<u32>) -> Vec<Issue> {
                         "Needs {name} {requirement}, and {name} {} is installed: it may not work.",
                         other.version
                     ),
+                    warning: false,
                 }
             }
             Some(_) => continue,
@@ -1509,7 +1659,8 @@ fn issues(page: &Page, m: &InstalledMod, tag: Option<u32>) -> Vec<Issue> {
 }
 
 /// An `extends` / `replace` mod built for other DRH tags than the installed
-/// one.
+/// one: a warning, as such a mod often still works, the authors' checks
+/// only following DRH's releases.
 fn drh_issue(drh: Option<&str>, uses: &[String], tag: Option<u32>) -> Option<Issue> {
     let tag = tag?;
     if uses.is_empty() {
@@ -1522,7 +1673,10 @@ fn drh_issue(drh: Option<&str>, uses: &[String], tag: Option<u32>) -> Option<Iss
     let drh = drh.unwrap_or("no tag");
     Some(Issue {
         label: format!("DRH {drh}"),
-        message: format!("Built for DRH {drh}, and DRH {tag} is installed: it may not work."),
+        message: format!(
+            "Built for DRH {drh}, and DRH {tag} is installed: a mod building on DRH's code often keeps working on the next versions, but may not."
+        ),
+        warning: true,
     })
 }
 
@@ -1779,6 +1933,116 @@ fn unseen(page: &Page) -> usize {
         .map_or(0, |seen| catalog_ids(page).difference(seen).count())
 }
 
+/// Reads, once, what the page keeps in the install's data: the catalog's
+/// mods seen, and what the badge had to show when the page was last open.
+fn remember(page: &mut Page, install_dir: &Path) {
+    if page.seen_read {
+        return;
+    }
+    page.seen = read_seen(install_dir);
+    page.noticed = read_noticed(install_dir);
+    page.seen_read = true;
+}
+
+/// What the page has for the player, by key: `problem:` what may keep an
+/// enabled mod from working (the yellow warnings aside) or what the last
+/// game reported failing it; `update:` each update, with the version it
+/// brings; `new:` the Catalog's mods not listed yet, for a player who has
+/// mods of their own.
+fn signals(page: &Page) -> BTreeSet<String> {
+    let mut keys = BTreeSet::new();
+    for m in &page.mods {
+        if page.enabled.contains(&m.id) {
+            for issue in issues(page, m, page.tag) {
+                if !issue.warning {
+                    keys.insert(format!("problem:{}:{}", m.id, issue.label));
+                }
+            }
+            if let Some(status) = run_problem(page, m) {
+                keys.insert(format!("problem:{}:{status}", m.id));
+            }
+        }
+        if let Some(entry) = update_for(page, m) {
+            keys.insert(format!("update:{}@{}", m.id, entry.version));
+        }
+    }
+    let has_mods = page.mods.iter().any(|m| !is_official(page, &m.id));
+    if has_mods && let Some(seen) = &page.seen {
+        for id in catalog_ids(page).difference(seen) {
+            keys.insert(format!("new:{id}"));
+        }
+    }
+    keys
+}
+
+/// What the last game reported failing `m`, as `run_tags` shows it.
+fn run_problem(page: &Page, m: &InstalledMod) -> Option<&'static str> {
+    let run = report(page)?
+        .mods
+        .iter()
+        .find(|run| run.id == m.id && run.version == m.version)?;
+    match run.status.as_str() {
+        "failed" => Some("failed"),
+        "skipped" => Some("skipped"),
+        _ => None,
+    }
+}
+
+/// The sidebar's badge from `current`, the page's `signals`: those it did
+/// not have when last open, the problems first, then the updates, then the
+/// new mods, each as the page marks it (⚠, `Update`, `NEW`), without a
+/// count: the page's tabs give the counts. A page never open since the
+/// badge exists shows all it has, if the player had opened it before;
+/// never at all, once DRH is installed, it is pointed at once with `NEW`,
+/// until the player opens it.
+fn badge(page: &Page, current: &BTreeSet<String>) -> (String, NavBadgeKind) {
+    let opened_before = page.seen.is_some() || page.mods.iter().any(|m| !is_official(page, &m.id));
+    let none = BTreeSet::new();
+    let noticed = match &page.noticed {
+        Some(noticed) => noticed,
+        None if opened_before => &none,
+        None if page.tag.is_some() => return ("NEW".to_string(), NavBadgeKind::Discover),
+        None => return (String::new(), NavBadgeKind::None),
+    };
+    let fresh = |kind: &str| {
+        current
+            .iter()
+            .filter(|key| key.starts_with(kind) && !noticed.contains(*key))
+            .count()
+    };
+    let text = match (fresh("problem:"), fresh("update:"), fresh("new:")) {
+        (problems, _, _) if problems > 0 => ("⚠", NavBadgeKind::Problem),
+        (_, 1, _) => ("Update", NavBadgeKind::Attention),
+        (_, updates, _) if updates > 1 => ("Updates", NavBadgeKind::Attention),
+        (_, _, new) if new > 0 => ("NEW", NavBadgeKind::Discover),
+        _ => ("", NavBadgeKind::None),
+    };
+    (text.0.to_string(), text.1)
+}
+
+#[derive(serde::Deserialize, serde::Serialize)]
+struct NoticedFile {
+    keys: BTreeSet<String>,
+}
+
+fn read_noticed(install_dir: &Path) -> Option<BTreeSet<String>> {
+    let text = std::fs::read_to_string(paths::mods_noticed_file(install_dir)).ok()?;
+    // One that no longer reads was still written: the page was open.
+    Some(
+        serde_json::from_str::<NoticedFile>(&text)
+            .map(|file| file.keys)
+            .unwrap_or_default(),
+    )
+}
+
+fn write_noticed(install_dir: &Path, keys: &BTreeSet<String>) -> Result<(), String> {
+    let path = paths::mods_noticed_file(install_dir);
+    let text = serde_json::to_string_pretty(&NoticedFile { keys: keys.clone() })
+        .map_err(|error| error.to_string())?;
+    atomic_file::write(&path, text.as_bytes())
+        .map_err(|error| format!("Could not write {}: {error}", path.display()))
+}
+
 #[derive(serde::Deserialize, serde::Serialize)]
 struct SeenFile {
     ids: BTreeSet<String>,
@@ -2011,11 +2275,15 @@ fn other_tags(installed_from: Option<Option<&Origin>>, issues: &[Issue]) -> Vec<
         ));
     }
     tags.extend(issues.iter().map(|issue| {
-        tag_view(
-            &format!("⚠ {}", issue.label),
-            &issue.message,
-            ModTagKind::Problem,
-        )
+        if issue.warning {
+            tag_view(&issue.label, &issue.message, ModTagKind::Warning)
+        } else {
+            tag_view(
+                &format!("⚠ {}", issue.label),
+                &issue.message,
+                ModTagKind::Problem,
+            )
+        }
     }));
     tags
 }
@@ -2351,6 +2619,7 @@ fn problems_after(page: &Page, mods: Vec<InstalledMod>, enabled: Vec<String>) ->
                 .unwrap_or_default();
             issues(&after, m, after.tag)
                 .into_iter()
+                .filter(|issue| !issue.warning)
                 .filter(move |issue| !known.contains(&issue.label))
                 .map(move |issue| format!("{}: {}", m.name, issue.message))
         })
@@ -2518,10 +2787,8 @@ fn confirmation(page: &Page, action: &Action, consequences: &Consequences) -> Op
 /// installed one.
 fn report(page: &Page) -> Option<&LastRun> {
     page.last_run.as_ref().filter(|report| {
-        let written_by = report
-            .drh
-            .as_deref()
-            .and_then(|drh| drh.parse::<u32>().ok());
+        // `21` or, from a preview, `21-preview.1`.
+        let written_by = report.drh.as_deref().and_then(tag_number);
         page.tag.is_none() || written_by.is_none() || written_by == page.tag
     })
 }
@@ -2595,11 +2862,16 @@ fn run_tags(page: &Page, m: &InstalledMod) -> Vec<ModTagView> {
     };
     let mut tags = Vec::new();
     match run.status.as_str() {
-        "failed" => tags.push(tag_view(
-            "⚠ failed",
-            &reason("The last game failed it"),
-            ModTagKind::Problem,
-        )),
+        "failed" => {
+            let mut tooltip = reason("The last game failed it");
+            if let Some(issue) = drh_issue(m.drh.as_deref(), &m.uses, page.tag) {
+                tooltip.push_str(&format!(
+                    " It was built for {}: that may be why.",
+                    issue.label
+                ));
+            }
+            tags.push(tag_view("⚠ failed", &tooltip, ModTagKind::Problem));
+        }
         "skipped" => tags.push(tag_view(
             "⚠ skipped",
             &reason("The last game skipped it: its folder or mod.json was missing"),
@@ -2723,6 +2995,153 @@ mod tests {
         let mut hand_copied = page.mods[0].clone();
         hand_copied.origin = None;
         assert!(update_for(&page, &hand_copied).is_none());
+    }
+
+    #[test]
+    fn badge_shows_what_came_since_the_page_was_last_open() {
+        let mut page = Page {
+            index: Some(Index {
+                entries: vec![entry("lib", "0.1.0"), entry("lib", "0.1.2")],
+            }),
+            mods: vec![
+                installed("lib", "0.1.0", &[]),
+                installed("mine", "1.0.0", &[("lib", "0.1"), ("gone", "1.0")]),
+            ],
+            enabled: vec!["lib".to_string(), "mine".to_string()],
+            seen: Some(["lib".to_string()].into()),
+            noticed: Some(BTreeSet::new()),
+            tag: Some(20),
+            ..Page::default()
+        };
+        // A dependency missing comes before the update.
+        assert_eq!(
+            badge(&page, &signals(&page)),
+            ("⚠".to_string(), NavBadgeKind::Problem)
+        );
+
+        // The page open: what it shows is noted, and the badge goes.
+        page.noticed = Some(signals(&page));
+        assert_eq!(
+            badge(&page, &signals(&page)),
+            (String::new(), NavBadgeKind::None)
+        );
+
+        // A newer version of the same mod: an update to show again.
+        page.index
+            .as_mut()
+            .unwrap()
+            .entries
+            .push(entry("lib", "0.1.3"));
+        assert_eq!(
+            badge(&page, &signals(&page)),
+            ("Update".to_string(), NavBadgeKind::Attention)
+        );
+
+        // A mod the catalog did not have, once the update was seen.
+        page.noticed = Some(signals(&page));
+        page.index
+            .as_mut()
+            .unwrap()
+            .entries
+            .extend([entry("fresh", "1.0.0"), entry("other", "1.0.0")]);
+        assert_eq!(
+            badge(&page, &signals(&page)),
+            ("NEW".to_string(), NavBadgeKind::Discover)
+        );
+
+        // A problem that went away and came back is new again.
+        page.noticed = Some(signals(&page));
+        page.mods[1].needs.clear();
+        page.noticed = Some(signals(&page));
+        page.mods[1].needs = installed("mine", "1.0.0", &[("gone", "1.0")]).needs;
+        assert_eq!(
+            badge(&page, &signals(&page)),
+            ("⚠".to_string(), NavBadgeKind::Problem)
+        );
+
+        // Several updates: the word says it, the Installed tab counts them.
+        page.noticed = Some(BTreeSet::new());
+        let updates = BTreeSet::from(["update:a@1.0.1".to_string(), "update:b@2.0.0".to_string()]);
+        assert_eq!(
+            badge(&page, &updates),
+            ("Updates".to_string(), NavBadgeKind::Attention)
+        );
+    }
+
+    #[test]
+    fn counts_the_last_game_failing_a_mod_and_not_another_drh_tag() {
+        let mut meter = installed("meter", "1.0.0", &[]);
+        meter.uses = vec!["extends".to_string()];
+        meter.drh = Some("14".to_string());
+        let mut page = Page {
+            mods: vec![meter],
+            enabled: vec!["meter".to_string()],
+            noticed: Some(BTreeSet::new()),
+            tag: Some(15),
+            ..Page::default()
+        };
+        assert!(signals(&page).is_empty());
+        let tags = other_tags(None, &issues(&page, &page.mods[0], page.tag));
+        assert_eq!(tags.len(), 1);
+        assert_eq!(tags[0].text, "DRH 14");
+        assert_eq!(tags[0].kind, ModTagKind::Warning);
+
+        page.last_run = Some(
+            last_run::parse(
+                r#"{"drh": "15", "ready": true, "mods": [
+                    {"id": "meter", "version": "1.0.0", "status": "failed", "error": "Unknown identifier: Hub"}
+                ]}"#,
+            )
+            .unwrap(),
+        );
+        assert_eq!(
+            signals(&page),
+            BTreeSet::from(["problem:meter:failed".to_string()])
+        );
+        let failed = run_tags(&page, &page.mods[0]);
+        assert_eq!(
+            failed[0].tooltip,
+            "The last game failed it: Unknown identifier: Hub It was built for DRH 14: that may be why."
+        );
+    }
+
+    #[test]
+    fn points_once_at_a_page_never_open() {
+        let mut page = Page {
+            index: Some(Index {
+                entries: vec![entry("fresh", "1.0.0")],
+            }),
+            tag: Some(20),
+            ..Page::default()
+        };
+        assert_eq!(
+            badge(&page, &signals(&page)),
+            ("NEW".to_string(), NavBadgeKind::Discover)
+        );
+        // DRH not installed: no mods to play yet.
+        page.tag = None;
+        assert_eq!(badge(&page, &signals(&page)).1, NavBadgeKind::None);
+        // Open before the badge existed: only what the page has.
+        page.tag = Some(20);
+        page.seen = Some(BTreeSet::new());
+        assert_eq!(badge(&page, &signals(&page)).1, NavBadgeKind::None);
+        // Without mods of their own, new mods are not pointed at either.
+        assert!(signals(&page).is_empty());
+    }
+
+    #[test]
+    fn reads_a_report_a_preview_wrote_as_its_tag() {
+        let written_by = |drh: &str| {
+            last_run::parse(&format!(r#"{{"drh": "{drh}", "ready": true, "mods": []}}"#)).unwrap()
+        };
+        let mut page = Page {
+            tag: Some(20),
+            last_run: Some(written_by("21-preview.1")),
+            ..Page::default()
+        };
+        assert!(report(&page).is_none());
+        page.last_run = Some(written_by("20"));
+        assert!(report(&page).is_some());
     }
 
     #[test]
@@ -3182,7 +3601,7 @@ mod tests {
     }
 
     #[test]
-    fn asks_before_installing_more_or_what_does_not_fit() {
+    fn asks_before_installing_more_but_not_for_another_drh_tag() {
         let meter = Entry {
             uses: vec!["extends".to_string()],
             drh: Some("14".to_string()),
@@ -3209,17 +3628,12 @@ mod tests {
         let action = Action::Install(meter);
         let found = consequences(&page, &library, &action).unwrap();
         assert_eq!(found.also, ["installs lib 1.0.2"]);
-        assert_eq!(
-            found.problems,
-            ["meter: Built for DRH 14, and DRH 13 is installed: it may not work."]
-        );
+        // Built for DRH 14 with DRH 13 installed: a warning on its tags, not
+        // a problem to confirm.
+        assert!(found.problems.is_empty());
         let asked = confirmation(&page, &action, &found).unwrap();
-        assert_eq!(asked.button, "Install anyway");
-        assert!(
-            asked
-                .text
-                .starts_with("This also:\n• installs lib 1.0.2\n\n")
-        );
+        assert_eq!(asked.button, "Install");
+        assert_eq!(asked.text, "This also:\n• installs lib 1.0.2");
     }
 
     #[test]

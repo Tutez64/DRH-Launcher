@@ -782,12 +782,22 @@ export component GitHubButton inherits Rectangle {
     }
 }
 
+// What a page of the sidebar has to show since it was last open, as the
+// page itself marks it: a problem as its ⚠ labels, an update as the status
+// of a mod that has one, something new as the NEW of a mod new in the
+// catalog.
+export enum NavBadgeKind { none, problem, attention, discover }
+
 // A page of the sidebar. The selected one is marked by the sidebar's own
 // pill, which slides from one to the next, and not by a background here.
 export component NavButton inherits Rectangle {
     in property <string> text;
     in property <image> icon;
     in property <bool> active;
+    // A word or a sign at the end of the row.
+    in property <string> badge;
+    in property <NavBadgeKind> badge-kind: NavBadgeKind.none;
+    property <bool> badge-shown: root.badge-kind != NavBadgeKind.none && root.badge != "";
     callback clicked();
 
     height: 42px;
@@ -814,8 +824,31 @@ export component NavButton inherits Rectangle {
         vertical-alignment: center;
         overflow: elide;
         x: 42px;
-        width: parent.width - self.x - 10px;
+        width: parent.width - self.x - 10px - (root.badge-shown ? badge-pill.width + 6px : 0px);
         animate color { duration: Theme.motion-fast; }
+    }
+
+    // Drawn as the Mods page draws the same thing: NEW filled as on a card,
+    // ⚠ outlined as a label, an update in the words of a card's status.
+    badge-pill := Rectangle {
+        visible: root.badge-shown;
+        height: root.badge-kind == NavBadgeKind.problem ? 20px : 18px;
+        width: badge-label.preferred-width + (root.badge-kind == NavBadgeKind.attention ? 0px : 12px);
+        x: parent.width - self.width - 10px;
+        y: (parent.height - self.height) / 2;
+        border-radius: 4px;
+        border-width: root.badge-kind == NavBadgeKind.problem ? 1px : 0px;
+        border-color: Theme.accent-warm;
+        background: root.badge-kind == NavBadgeKind.discover ? Theme.accent-warm : root.badge-kind == NavBadgeKind.problem ? Theme.surface-selected : transparent;
+
+        badge-label := Text {
+            text: root.badge;
+            color: root.badge-kind == NavBadgeKind.discover ? Theme.app-background : root.badge-kind == NavBadgeKind.problem ? Theme.text-primary : Theme.accent-warm;
+            font-size: Theme.text-size(root.badge-kind == NavBadgeKind.discover ? 10px : 11px);
+            font-weight: root.badge-kind == NavBadgeKind.discover ? 800 : 700;
+            horizontal-alignment: center;
+            vertical-alignment: center;
+        }
     }
 
     touch := TouchArea {
@@ -1661,7 +1694,10 @@ export component LaunchTextField inherits Rectangle {
 
 // What a label tells: what the mod builds on, a risk in running it, or a
 // problem that may keep it from working.
-export enum ModTagKind { info, risk, problem }
+// info: what a mod is or does. warning: what may keep it from working, with
+// nothing to do about it yet. problem: what asks for an action. risk: what
+// the player should know before trusting it.
+export enum ModTagKind { info, warning, risk, problem }
 
 export struct ModTagView {
     text: string,
@@ -1680,12 +1716,12 @@ export component ModTag inherits Rectangle {
     width: label.preferred-width + 14px;
     border-radius: 4px;
     border-width: 1px;
-    border-color: root.tag.kind == ModTagKind.problem ? Theme.accent-warm : root.tag.kind == ModTagKind.risk ? Theme.accent-primary : Theme.border-neutral;
+    border-color: root.tag.kind == ModTagKind.problem ? Theme.accent-warm : root.tag.kind == ModTagKind.risk ? Theme.accent-primary : root.tag.kind == ModTagKind.warning ? Theme.text-warning : Theme.border-neutral;
     background: root.tag.kind == ModTagKind.problem ? Theme.surface-selected : root.tag.kind == ModTagKind.risk ? Theme.surface-accent : transparent;
 
     label := Text {
         text: root.tag.text;
-        color: root.tag.kind == ModTagKind.problem ? Theme.text-primary : root.tag.kind == ModTagKind.risk ? Theme.accent-primary-hover : Theme.text-support;
+        color: root.tag.kind == ModTagKind.problem ? Theme.text-primary : root.tag.kind == ModTagKind.risk ? Theme.accent-primary-hover : root.tag.kind == ModTagKind.warning ? Theme.text-warning : Theme.text-support;
         font-size: Theme.text-size(11px);
         font-weight: 700;
         horizontal-alignment: center;
