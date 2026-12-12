@@ -2880,15 +2880,19 @@ fn run_tags(page: &Page, m: &InstalledMod) -> Vec<ModTagView> {
         _ => {}
     }
     match run.mode.as_deref() {
+        // A warning: interpreted code is slower, and often broken. When it
+        // broke the mod outright, `⚠ failed` says so.
         Some("interpreted") => tags.push(tag_view(
             "interpreted",
-            &reason("Its code could not be compiled, so it ran interpreted, slower"),
-            ModTagKind::Info,
+            &reason("Its code could not be compiled, so it ran interpreted: slower, and often broken"),
+            ModTagKind::Warning,
         )),
         Some("mixed") => tags.push(tag_view(
             "mixed",
-            &reason("Part of its code could not be compiled, so it ran interpreted, slower"),
-            ModTagKind::Info,
+            &reason(
+                "Part of its code could not be compiled, so that part ran interpreted: slower, and often broken",
+            ),
+            ModTagKind::Warning,
         )),
         _ => {}
     }
@@ -3777,6 +3781,10 @@ mod tests {
         assert_eq!(text(&page, "mine"), ["⚠ failed"]);
         assert_eq!(text(&page, "other"), ["mixed"]);
         assert!(text(&page, "lib").is_empty());
+        // Partly interpreted: a warning, not a problem for the sidebar.
+        let other = page.mods.iter().find(|m| m.id == "other").unwrap();
+        assert_eq!(run_tags(&page, other)[0].kind, ModTagKind::Warning);
+        assert!(!signals(&page).iter().any(|key| key.contains("other")));
 
         // Another version than the one that ran, or disabled since.
         page.mods[1].version = "1.1.0".to_string();

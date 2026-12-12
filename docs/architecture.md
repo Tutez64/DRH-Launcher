@@ -812,7 +812,9 @@ store.
   `dependency`), a yellow warning, without ⚠, for what may keep it from
   working with nothing to do about it yet (built for another DRH tag,
   `DRH 20`: such a mod often keeps working, and right after a DRH release
-  most `extends` mods would carry a problem otherwise), an orange ⚠ for
+  most `extends` mods would carry a problem otherwise; `interpreted` or
+  `mixed`, what of it the last game could not compile, which is slower and
+  often broken), an orange ⚠ for
   what asks for an action (a dependency missing, `⚠ failed`), and red for
   what the player should know before trusting it (`not reviewed`). A
   mod's `⚠ failed` says in its tooltip when it was built for another DRH
@@ -942,7 +944,8 @@ store.
   as `mod.json`; compare to `installed.json` by stripping `V`). Show it
   on the Mods page: a line above the Installed list sums the last game up
   with the process state, and a mod gets `⚠ failed`, `⚠ skipped`,
-  `interpreted` or `mixed` (the `error` in its tooltip) while it is
+  `interpreted` or `mixed`, the last two as yellow warnings (the `error`
+  in its tooltip) while it is
   enabled in the version that ran. A file from another DRH tag is
   ignored; a preview writes its tag as `21-preview.1`, read as 21. Read when the page is shown, every 2 s while a game started
   with the mods folder runs, and once it exits. Delete `last-run.json` before each Play with
