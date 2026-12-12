@@ -218,6 +218,17 @@ fn apply_selected_version_view(
     pending_version: Option<&str>,
 ) {
     if ui.get_version_history_page() == 0 {
+        // Asked for from Home, which may come before the list.
+        let wanted = ui.get_wanted_drh_version();
+        if !wanted.is_empty() && !drh_entries.is_empty() {
+            if let Some(index) = drh_entries
+                .iter()
+                .position(|entry| entry.release.version == wanted.as_str())
+            {
+                ui.set_selected_drh_version_index(index as i32);
+            }
+            ui.set_wanted_drh_version(Default::default());
+        }
         let Some(index) =
             normalize_selected_index(ui.get_selected_drh_version_index(), drh_entries.len())
         else {

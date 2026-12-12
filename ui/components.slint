@@ -1118,6 +1118,31 @@ export component CompactMetricBlock inherits Rectangle {
     }
 }
 
+// A word of the line Home's header shows under its title, saying what Play
+// launches: a link to the page that sets it, quiet until pointed at.
+export component HomeLaunchLink inherits Rectangle {
+    in property <string> text;
+    callback clicked();
+
+    width: label.preferred-width;
+    height: label.preferred-height;
+
+    label := Text {
+        text: root.text;
+        font-size: Theme.text-size(12px);
+        font-weight: 600;
+        color: touch.has-hover ? Theme.accent-warm : Theme.text-secondary;
+        animate color { duration: Theme.motion-fast; }
+    }
+
+    touch := TouchArea {
+        mouse-cursor: pointer;
+        clicked => {
+            root.clicked();
+        }
+    }
+}
+
 export component LinkButton inherits Rectangle {
     in property <string> text;
     in property <int> icon-kind;

@@ -402,6 +402,27 @@ struct PreLaunchCommand {
     program: Vec<String>,
 }
 
+/// How Home names the pre-launch command: its program's file name, or
+/// without one, its first variable, a long value cut short. None when it is
+/// empty, or does not parse, which Options says.
+pub(crate) fn pre_launch_label(input: &str) -> Option<String> {
+    let command = parse_pre_launch_command(input).ok()?;
+    if let Some(program) = command.program.first() {
+        let name = program.rsplit(['/', '\\']).next().unwrap_or(program);
+        return Some(name.to_string());
+    }
+    let (name, value) = command.env.first()?;
+    let mut label = if value.chars().count() > 12 {
+        format!("{name}=…")
+    } else {
+        format!("{name}={value}")
+    };
+    if command.env.len() > 1 {
+        label.push_str(" …");
+    }
+    Some(label)
+}
+
 fn parse_pre_launch_command(input: &str) -> Result<PreLaunchCommand, String> {
     let mut words = parse_command_line(input)?.into_iter().peekable();
     let mut env = Vec::new();
@@ -620,6 +641,28 @@ fn quote_command_part(part: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn names_the_pre_launch_command_by_its_program_or_first_variable() {
+        assert_eq!(pre_launch_label("prime-run").as_deref(), Some("prime-run"));
+        assert_eq!(
+            pre_launch_label("/usr/bin/gamemoderun --flag").as_deref(),
+            Some("gamemoderun")
+        );
+        assert_eq!(
+            pre_launch_label("DRH_RENDER_THREADS=1 prime-run").as_deref(),
+            Some("prime-run")
+        );
+        assert_eq!(
+            pre_launch_label("DRH_RENDER_THREADS=1").as_deref(),
+            Some("DRH_RENDER_THREADS=1")
+        );
+        assert_eq!(
+            pre_launch_label("DRH_MODS_INTERPRETED=floor_sweep,party_board DRH_BLUR=0").as_deref(),
+            Some("DRH_MODS_INTERPRETED=… …")
+        );
+        assert_eq!(pre_launch_label(""), None);
+    }
     use crate::config::LaunchArgumentsMode;
     use std::fs;
     use tempfile::tempdir;

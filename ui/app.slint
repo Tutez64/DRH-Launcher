@@ -13,6 +13,7 @@ import {
     GitHubButton,
     MenuButton,
     HomeDiscordButton,
+    HomeLaunchLink,
     HomeNoticeCard,
     HomePlayerCount,
     InfoHint,
@@ -44,6 +45,14 @@ import {
 import "../assets/fonts/Hack-Regular.ttf";
 import "../assets/fonts/Outfit-Variable.ttf";
 import "../assets/fonts/WendyOne-Regular.ttf";
+
+// What Play launches, as Home's header names it: `page` sets it, and
+// `version`, on the version's link, is the one Versions selects.
+export struct HomeLaunchPart {
+    text: string,
+    page: int,
+    version: string,
+}
 
 export struct LaunchOptionView {
     name: string,
@@ -578,6 +587,10 @@ export component AppWindow inherits Window {
     in property <string> update-check-text: "Check for updates";
     in property <bool> update-check-enabled: true;
     in property <string> home-support-text;
+    // What Play launches, each a link to its page.
+    in property <[HomeLaunchPart]> home-launch-parts;
+    // Home came back into view: mods and options are set on their pages.
+    callback home-shown();
     // What the support text says, for its color.
     in property <StatusKind> home-support-kind;
     // One of the installed game's illustrations, empty without one.
@@ -754,6 +767,10 @@ export component AppWindow inherits Window {
     in-out property <int> active-page: 0;
     in-out property <int> version-history-page: 0;
     in-out property <int> selected-drh-version-index: -1;
+    // The version Versions selects once its list has it: Home's link to it.
+    in-out property <string> wanted-drh-version;
+    // Versions' list then scrolls to it, once.
+    in-out property <bool> reveal-drh-version;
     in-out property <int> selected-launcher-version-index: -1;
     in property <bool> version-history-loading: false;
     in property <bool> refresh-version-history-enabled: true;
@@ -893,6 +910,27 @@ export component AppWindow inherits Window {
         root.info-tooltip-visible = false;
         if root.active-page == 4 && root.settings-page == 1 {
             root.ensure-logs();
+        }
+        // Mods and options are set on their pages: what Play launches may
+        // have changed.
+        if root.active-page == 0 {
+            root.home-shown();
+        }
+    }
+
+    // Opens the page that sets `part`; on Versions, the installed version.
+    function open-launch-part(part: HomeLaunchPart) {
+        root.help-menu-open = false;
+        if part.page == 2 {
+            root.wanted-drh-version = part.version;
+            root.reveal-drh-version = true;
+            root.active-page = 2;
+            root.select-version-history-source(0);
+        } else {
+            root.active-page = part.page;
+            if part.page == 3 {
+                root.ensure-mods();
+            }
         }
     }
 
@@ -1271,11 +1309,34 @@ export component AppWindow inherits Window {
                                         overflow: elide;
                                     }
 
-                                    Text {
+                                    if root.home-launch-parts.length == 0 : Text {
                                         text: root.version-status;
                                         color: Theme.text-secondary;
                                         font-size: Theme.text-size(12px);
                                         font-weight: 600;
+                                    }
+
+                                    // What Play launches: the version, the
+                                    // mods, the options set away from their
+                                    // default, each opening its page.
+                                    if root.home-launch-parts.length > 0 : HorizontalLayout {
+                                        alignment: start;
+
+                                        for part[index] in root.home-launch-parts : HorizontalLayout {
+                                            if index > 0 : Text {
+                                                text: " · ";
+                                                color: Theme.text-support;
+                                                font-size: Theme.text-size(12px);
+                                                font-weight: 600;
+                                            }
+
+                                            HomeLaunchLink {
+                                                text: part.text;
+                                                clicked => {
+                                                    root.open-launch-part(part);
+                                                }
+                                            }
+                                        }
                                     }
                                 }
 
@@ -1402,16 +1463,6 @@ export component AppWindow inherits Window {
                                     clicked => {
                                         root.help-menu-open = false;
                                         root.check-updates();
-                                    }
-                                }
-
-                                SecondaryButton {
-                                    min-width: 112px;
-                                    horizontal-stretch: 1;
-                                    text: "Options";
-                                    clicked => {
-                                        root.help-menu-open = false;
-                                        root.active-page = 1;
                                     }
                                 }
 
@@ -1980,6 +2031,26 @@ export component AppWindow inherits Window {
                                     }
 
                                     if root.version-history-page == 0 : ListView {
+                                        // Home's link to the installed version,
+                                        // which may be far down, asks once for
+                                        // it to be in view: as the page opens,
+                                        // or when the list it waited for comes.
+                                        // Only then, so as not to undo the
+                                        // player's own scrolling.
+                                        property <bool> reveal: root.reveal-drh-version && root.drh-version-entries.length > 0 && root.selected-drh-version-index >= 0;
+                                        changed reveal => {
+                                            self.reveal-selected();
+                                        }
+                                        init => {
+                                            self.reveal-selected();
+                                        }
+                                        function reveal-selected() {
+                                            if self.reveal {
+                                                root.reveal-drh-version = false;
+                                                self.ensure-row-visible(root.selected-drh-version-index, ScrollBehavior.instant);
+                                            }
+                                        }
+
                                         horizontal-stretch: 1;
                                         vertical-stretch: 1;
 

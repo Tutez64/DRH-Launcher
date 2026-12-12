@@ -1,18 +1,20 @@
 use std::sync::Mutex;
 
-use crate::config::LauncherConfig;
+use crate::config::{LaunchArgumentsMode, LauncherConfig};
 use crate::github_releases::PlatformRelease;
 use crate::home_art;
 use crate::home_notices;
 use crate::install_state::InstallState;
+use crate::mods::library::{Library, passes_mods};
 use crate::paths;
 use crate::preview;
 use crate::steam_buildid;
 use crate::steam_players;
 use crate::{
-    AppWindow, StatusKind, game_install, install_metadata, release_update_available,
-    rollback_blocked_update_version,
+    AppWindow, HomeLaunchPart, StatusKind, game_install, game_launch, install_metadata,
+    launch_options, release_update_available, rollback_blocked_update_version,
 };
+use slint::{ModelRc, VecModel};
 
 static LATEST_KNOWN_DRH_RELEASE: Mutex<Option<PlatformRelease>> = Mutex::new(None);
 
@@ -110,6 +112,8 @@ pub(crate) struct HomeViewState {
     pub(crate) restore_previous_text: String,
     pub(crate) reinstall_current_enabled: bool,
     pub(crate) reinstall_current_text: String,
+    /// What Play launches besides the game: see `launch_parts`.
+    pub(crate) launch_parts: Vec<HomeLaunchPart>,
 }
 
 pub(crate) fn refresh_home_state(ui: &AppWindow, config: &LauncherConfig, message: HomeMessage) {
@@ -266,6 +270,7 @@ pub(crate) fn home_view_state(
         restore_previous_text: restore_previous_version_text(config),
         reinstall_current_enabled: reinstall_current_version_available(config),
         reinstall_current_text: reinstall_current_version_text(config),
+        launch_parts: launch_parts_for(config, &status),
     };
 
     let show_release_overlay =
@@ -418,12 +423,108 @@ pub(crate) fn apply_home_view_state(ui: &AppWindow, state: HomeViewState) {
     ui.set_restore_previous_text(state.restore_previous_text.into());
     ui.set_reinstall_current_enabled(state.reinstall_current_enabled);
     ui.set_reinstall_current_text(state.reinstall_current_text.into());
+    ui.set_home_launch_parts(ModelRc::new(VecModel::from(state.launch_parts)));
+}
+
+/// Shows again what Play launches, as Home comes back into view: mods and
+/// options are changed on their own pages.
+pub(crate) fn refresh_home_launch_parts(ui: &AppWindow, config: &LauncherConfig) {
+    let status = game_install::inspect_install(Some(&config.effective_install_dir()));
+    let parts = launch_parts_for(config, &status);
+    ui.set_home_launch_parts(ModelRc::new(VecModel::from(parts)));
+}
+
+/// None while the installed version is unknown: the header then reads
+/// `Version: unknown`, as it did.
+fn launch_parts_for(
+    config: &LauncherConfig,
+    status: &game_install::InstallStatus,
+) -> Vec<HomeLaunchPart> {
+    status
+        .installed_version
+        .as_deref()
+        .map(|version| launch_parts(config, version))
+        .unwrap_or_default()
+}
+
+/// What Play launches, as Home's header shows it under its title, each a
+/// link to the page that sets it: the installed `version`, which Versions
+/// then selects; the mods it passes, counted as Mods counts the enabled
+/// ones; the frame rate when one is chosen rather than left to the game;
+/// arguments other than the recommended ones; the pre-launch command. Only
+/// the version when it launches the game as it comes.
+pub(crate) fn launch_parts(config: &LauncherConfig, version: &str) -> Vec<HomeLaunchPart> {
+    let mut parts = vec![HomeLaunchPart {
+        text: version.into(),
+        page: page::VERSIONS,
+        version: version.into(),
+    }];
+    let Some(install_dir) = config.install_dir.as_deref() else {
+        return parts;
+    };
+    let launch_options = launch_options::load_installed_launch_options(config);
+    let args = config.effective_game_args(launch_options.as_ref());
+    let part = |text: String, page: i32| HomeLaunchPart {
+        text: text.into(),
+        page,
+        version: Default::default(),
+    };
+
+    if passes_mods(install_dir, &args) {
+        let library = Library::new(install_dir);
+        let enabled = library.enabled();
+        let count = library
+            .scan()
+            .unwrap_or_default()
+            .iter()
+            .filter(|m| enabled.contains(&m.id))
+            .count();
+        match count {
+            0 => {}
+            1 => parts.push(part("1 mod".to_string(), page::MODS)),
+            count => parts.push(part(format!("{count} mods"), page::MODS)),
+        }
+    }
+
+    if let Some(frame_rate) = launch_options
+        .as_ref()
+        .and_then(|options| options.frame_rate.as_ref())
+    {
+        let resolved = config.frame_rate.resolved_argument(frame_rate);
+        if resolved != "auto" {
+            parts.push(part(format!("{resolved} FPS"), page::OPTIONS));
+        }
+    }
+
+    match config.launch_arguments_mode {
+        LaunchArgumentsMode::GameDefaults => {
+            parts.push(part(
+                "the game's default arguments".to_string(),
+                page::OPTIONS,
+            ));
+        }
+        LaunchArgumentsMode::Custom => {
+            parts.push(part("custom arguments".to_string(), page::OPTIONS));
+        }
+        LaunchArgumentsMode::Recommended if !config.game_args.is_empty() => {
+            parts.push(part("extra arguments".to_string(), page::OPTIONS));
+        }
+        LaunchArgumentsMode::Recommended => {}
+    }
+
+    if let Some(label) = game_launch::pre_launch_label(&config.pre_launch_command) {
+        parts.push(part(label, page::OPTIONS));
+    }
+
+    parts
 }
 
 /// The pages, as the UI's `active-page` numbers them.
 pub(crate) mod page {
     pub(crate) const HOME: i32 = 0;
+    pub(crate) const OPTIONS: i32 = 1;
     pub(crate) const VERSIONS: i32 = 2;
+    pub(crate) const MODS: i32 = 3;
     pub(crate) const SETTINGS: i32 = 4;
 }
 
@@ -595,12 +696,28 @@ mod tests {
         .unwrap();
         let config = LauncherConfig {
             install_dir: Some(temp.path().to_path_buf()),
+            pre_launch_command: "prime-run".to_string(),
             ..LauncherConfig::default()
+        };
+        let launch_line = |state: &HomeViewState| -> Vec<String> {
+            state
+                .launch_parts
+                .iter()
+                .map(|part| part.text.to_string())
+                .collect()
         };
 
         let without_cache =
             home_view_state_from_cache(&config, HomeActivity::Idle, &HomeMessage::Ready);
         assert_eq!(without_cache.install_action_text, "Play");
+        assert_eq!(launch_line(&without_cache), ["V9", "prime-run"]);
+        // The header says what is installed, whatever the main button is.
+        let playing = home_view_state_from_cache(
+            &config,
+            HomeActivity::Playing { stopping: false },
+            &HomeMessage::Ready,
+        );
+        assert_eq!(launch_line(&playing), ["V9", "prime-run"]);
 
         assert_eq!(without_cache.support_kind, StatusKind::Neutral);
 
@@ -614,6 +731,7 @@ mod tests {
         let with_cache =
             home_view_state_from_cache(&config, HomeActivity::Idle, &HomeMessage::Ready);
         assert_eq!(with_cache.install_action_text, "Update");
+        assert_eq!(launch_line(&with_cache), ["V9", "prime-run"]);
         assert_eq!(with_cache.support_kind, StatusKind::Attention);
         assert_eq!(
             with_cache.install_status,
@@ -657,6 +775,87 @@ mod tests {
         assert_eq!(failed_check.support_kind, StatusKind::Problem);
 
         *lock_latest_known_drh_release() = None;
+    }
+
+    #[test]
+    fn says_what_play_launches() {
+        let install = tempdir().unwrap();
+        let write = |path: &str, text: &str| {
+            let path = install.path().join(path);
+            fs::create_dir_all(path.parent().unwrap()).unwrap();
+            fs::write(path, text).unwrap();
+        };
+        let manifest = |id: &str| {
+            serde_json::json!({ "id": id, "name": id, "version": "1.0.0", "author": "me", "description": "d" })
+                .to_string()
+        };
+        for id in ["api", "alpha", "beta", "gamma"] {
+            write(&format!("mods/{id}/mod.json"), &manifest(id));
+        }
+        let enable = |ids: &[&str]| {
+            let mods: Vec<_> = ids
+                .iter()
+                .map(|id| serde_json::json!({ "id": id }))
+                .collect();
+            write(
+                "mods/enabled.json",
+                &serde_json::json!({ "mods": mods }).to_string(),
+            );
+        };
+        // Without the version, which always comes first.
+        let parts = |config: &LauncherConfig| -> Vec<(String, i32)> {
+            let parts = launch_parts(config, "V20");
+            let version = &parts[0];
+            assert_eq!(
+                (
+                    version.text.as_str(),
+                    version.page,
+                    version.version.as_str()
+                ),
+                ("V20", page::VERSIONS, "V20")
+            );
+            parts[1..]
+                .iter()
+                .map(|part| (part.text.to_string(), part.page))
+                .collect()
+        };
+        let mut config = LauncherConfig {
+            install_dir: Some(install.path().to_path_buf()),
+            ..LauncherConfig::default()
+        };
+
+        // The enabled mods, as Mods counts them: the API is one.
+        enable(&["api", "alpha", "beta"]);
+        assert_eq!(parts(&config), [("3 mods".to_string(), page::MODS)]);
+        enable(&[]);
+        assert!(parts(&config).is_empty());
+
+        // The options set away from their default, each opening Options.
+        enable(&["api"]);
+        config.launch_arguments_mode = LaunchArgumentsMode::Custom;
+        config.pre_launch_command = "DRH_RENDER_THREADS=1 prime-run".to_string();
+        assert_eq!(
+            parts(&config),
+            [
+                ("1 mod".to_string(), page::MODS),
+                ("custom arguments".to_string(), page::OPTIONS),
+                ("prime-run".to_string(), page::OPTIONS),
+            ]
+        );
+        config.launch_arguments_mode = LaunchArgumentsMode::Recommended;
+        config.game_args = vec!["--want-zoom".to_string()];
+        config.pre_launch_command.clear();
+        assert_eq!(
+            parts(&config)[1..],
+            [("extra arguments".to_string(), page::OPTIONS)]
+        );
+
+        // Its own folder named in the arguments: Play passes no mods of the launcher's.
+        config.game_args = vec!["--mods-dir".to_string(), "/elsewhere".to_string()];
+        assert_eq!(
+            parts(&config),
+            [("extra arguments".to_string(), page::OPTIONS)]
+        );
     }
 
     #[test]

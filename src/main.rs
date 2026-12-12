@@ -72,8 +72,8 @@ use home_notices::apply_home_notices_view;
 use home_view::{
     HomeActivity, HomeMessage, apply_home_view_state, apply_player_count_view,
     apply_updating_home_state, forget_latest_drh_release, home_view_state,
-    home_view_state_from_cache, installed_active_release_version, page, refresh_home_state,
-    remember_latest_drh_release, restore_previous_release_version,
+    home_view_state_from_cache, installed_active_release_version, page, refresh_home_launch_parts,
+    refresh_home_state, remember_latest_drh_release, restore_previous_release_version,
     restore_previous_version_available, set_download_progress, set_status_message, show_page_error,
 };
 use install_state::InstallState;
@@ -723,6 +723,16 @@ fn run(startup_notice: Option<String>, confirm_mods: bool) -> Result<(), slint::
                 Arc::clone(&latest_release),
                 release_source.clone(),
             );
+        });
+    }
+
+    {
+        let ui = ui.as_weak();
+        let config = Rc::clone(&config);
+        ui.unwrap().on_home_shown(move || {
+            if let Some(ui) = ui.upgrade() {
+                refresh_home_launch_parts(&ui, &config.borrow());
+            }
         });
     }
 

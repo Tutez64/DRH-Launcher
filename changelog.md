@@ -11,6 +11,7 @@ In each section, what matters to the most players comes first. What only people 
 
 ### Improved
 
+- Home's header says what Play launches: `V20 · 2 mods · 120 FPS · prime-run`, in place of `Version: V20`. Each word opens its page: the version Versions, on that version, the mods Mods, the options Options. Only the mods, and the options you set away from their default, show. Home's Options button, which repeated the sidebar, makes way for it.
 - Titles, and the main button of Home, use the launcher's own font, in the spirit of the game's: they look the same on Windows, Linux and macOS. Home's status and its main button are in capitals, as the game's titles are.
 - The launcher's text uses its own font, Outfit, close to the one the game's interface uses: it looks the same on Windows, Linux and macOS.
 - Home shows the game's battle scene behind its panel once DRH is installed. The launcher reads it from the installed game, and ships none of the game's art itself.
