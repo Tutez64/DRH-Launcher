@@ -48,6 +48,8 @@ enum Sort {
     Name,
     /// The mods with an update first.
     Updates,
+    /// The mods whose labels say the most is wrong first: see `problem_rank`.
+    Problems,
     /// By when the offered version was published, the latest first.
     Updated,
     /// By when the first version was, the latest first.
@@ -65,6 +67,7 @@ impl Sort {
             Self::LoadOrder => "load_order",
             Self::Name => "name",
             Self::Updates => "updates",
+            Self::Problems => "problems",
             Self::Updated => "updated",
             Self::Added => "added",
             Self::Downloads => "downloads",
@@ -79,6 +82,7 @@ const SORTS: [&[(Sort, &str)]; 2] = [
         (Sort::LoadOrder, "Load order"),
         (Sort::Name, "Name"),
         (Sort::Updates, "Updates first"),
+        (Sort::Problems, "Problems first"),
     ],
     &[
         (Sort::Downloads, "Downloads: all versions"),
@@ -1723,6 +1727,7 @@ fn installed_rows(page: &Page, tag: Option<u32>) -> Vec<(String, ModCardView)> {
             mods.sort_by_cached_key(|m| (name_rank(search, &m.name), m.name.to_lowercase()));
         }
         Sort::Updates => mods.sort_by_key(|m| update_for(page, m).is_none()),
+        Sort::Problems => mods.sort_by_cached_key(|m| problem_rank(page, m, tag)),
         _ => {}
     }
     mods.into_iter()
@@ -2406,6 +2411,44 @@ fn matches(search: &str, name: &str, id: &str, source: Option<&str>) -> bool {
             .any(|text| text.to_lowercase().contains(&search))
 }
 
+/// Where `m` stands in Problems first, the lowest first: the most `⚠`
+/// labels on its card, which ask for an action; then the most yellow
+/// warnings, which say it may not work; then `replace`, `extends` and the
+/// API, which a DRH update breaks the most easily first; then the version
+/// published the longest ago, one the index does not date last. What the
+/// card shows is what is counted, so a disabled mod, whose dependencies and
+/// last game are not checked, sorts by its own labels. `not reviewed` is
+/// about trusting a mod, not about it working, and is not counted.
+fn problem_rank(
+    page: &Page,
+    m: &InstalledMod,
+    tag: Option<u32>,
+) -> (Reverse<usize>, Reverse<usize>, u8, bool, Option<String>) {
+    let labels: Vec<ModTagView> = dependency_tags(page, m)
+        .into_iter()
+        .chain(other_tags(None, &issues(page, m, tag)))
+        .chain(run_tags(page, m))
+        .collect();
+    let count = |kind: ModTagKind| labels.iter().filter(|label| label.kind == kind).count();
+    let uses = if is_official(page, &m.id) {
+        2
+    } else {
+        match uses_label(&m.uses) {
+            "replace" => 0,
+            "extends" => 1,
+            _ => 2,
+        }
+    };
+    let published = installed_entry(page, m).and_then(|entry| entry.published.clone());
+    (
+        Reverse(count(ModTagKind::Problem)),
+        Reverse(count(ModTagKind::Warning)),
+        uses,
+        published.is_none(),
+        published,
+    )
+}
+
 /// The strongest of `uses`; stable only reads as `api`.
 fn uses_label(uses: &[String]) -> &'static str {
     if uses.iter().any(|kind| kind == "replace") {
@@ -2999,6 +3042,57 @@ mod tests {
         let mut hand_copied = page.mods[0].clone();
         hand_copied.origin = None;
         assert!(update_for(&page, &hand_copied).is_none());
+    }
+
+    #[test]
+    fn sorts_the_installed_mods_with_problems_first() {
+        let dated = |id: &str, day: &str| Entry {
+            published: Some(format!("2026-{day}T00:00:00Z")),
+            ..entry(id, "1.0.0")
+        };
+        let using = |id: &str, kind: &str, drh: &str| {
+            let mut m = installed(id, "1.0.0", &[]);
+            m.uses = vec![kind.to_string()];
+            m.drh = Some(drh.to_string());
+            m
+        };
+        let ids = [
+            "unknown", "recent", "ancient", "extender", "replacer", "old_tag", "broken",
+        ];
+        let mut page = Page {
+            index: Some(Index {
+                entries: vec![dated("ancient", "01-01"), dated("recent", "11-01")],
+            }),
+            mods: vec![
+                installed("broken", "1.0.0", &[("gone", "1.0")]),
+                using("old_tag", "extends", "14"),
+                using("replacer", "replace", "15"),
+                using("extender", "extends", "15"),
+                installed("ancient", "1.0.0", &[]),
+                installed("recent", "1.0.0", &[]),
+                installed("unknown", "1.0.0", &[]),
+            ],
+            enabled: ids.map(String::from).to_vec(),
+            // The load order the other way round, so it is not what sorts them.
+            order: ids.map(String::from).to_vec(),
+            tag: Some(15),
+            ..Page::default()
+        };
+        page.sort[0] = sort_at(0, Sort::Problems);
+        let listed: Vec<String> = installed_rows(&page, page.tag)
+            .into_iter()
+            .map(|(id, _)| id)
+            .collect();
+
+        // A missing dependency, then a mod built for DRH 14, then replace and
+        // extends, then the API mods by the age of their version, the one the
+        // index does not date last.
+        assert_eq!(
+            listed,
+            [
+                "broken", "old_tag", "replacer", "extender", "ancient", "recent", "unknown"
+            ]
+        );
     }
 
     #[test]

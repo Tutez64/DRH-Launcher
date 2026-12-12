@@ -4,6 +4,7 @@ In each section, what matters to the most players comes first. What only people 
 
 ### Added
 
+- Mods: Installed can list the mods with problems first: those with the most ⚠ labels, then the most yellow warnings, then those that rewrite or build on the game's code, then the oldest versions.
 - Mods, in the sidebar, shows what came since you last opened it, marked as the page marks it: ⚠ for a problem (a mod the last game failed, a dependency missing), `Update` for updates, `NEW` for mods new in the catalog once you have mods of your own. Opening Mods takes it down, and what it showed is not shown again until something changes. If you never opened Mods, `NEW` points at it, once. The launcher checks the index at startup and every hour, without GitHub's API.
 - DRH previews: versions of DRH to try before their release, to find what goes wrong in them sooner. With `Offer previews of DRH` on in Settings, Home offers the latest preview when it is newer than the latest release. The release you had before your first preview stays ready to restore, from one preview to the next. Turn the option off, and Home's Update goes back to the latest release, in a moment when it is the one kept to restore. Versions marks previews as `Preview`, and `Latest` stays on the latest release.
 - The pre-launch command can set environment variables for DRH, written `NAME=value` before the program as in a shell, such as `DRH_RENDER_THREADS=1 prime-run`, or alone, such as `DRH_RENDER_THREADS=1`, to start DRH directly with them. The game's log shows them at the start of its command.
