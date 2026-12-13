@@ -237,6 +237,13 @@ a compatible package or manifest is available. Replacing an already installed
 DRH version requires an explicit confirmation because older game releases may
 not be playable anymore.
 
+An entry's status (`Installed`, `Latest`, `Preview`, `Older`, `Unavailable`)
+reads what is installed when the list is built. Every install, update, repair,
+reinstall or restore, wherever it was started, builds the list again from the
+releases already loaded (`refresh-version-statuses`), with no request: only
+`Refresh` asks GitHub again. Before the list was loaded once, there is nothing
+to build.
+
 Changelog rendering is intentionally best-effort for now. Slint 1.17 provides
 the public runtime `StyledText::from_markdown` API for inline styling and links,
 but it does not cover the full GitHub Markdown surface needed by release notes,

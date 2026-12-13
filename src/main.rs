@@ -779,6 +779,7 @@ fn run(startup_notice: Option<String>, confirm_mods: bool) -> Result<(), slint::
                         "Save",
                     );
                     refresh_home_state(&ui, &config.borrow(), HomeMessage::Ready);
+                    ui.invoke_refresh_version_statuses();
                 }
                 Err(error) => {
                     let message = format!("Could not restore previous version: {error}");
@@ -1332,6 +1333,35 @@ fn run(startup_notice: Option<String>, confirm_mods: bool) -> Result<(), slint::
                 &ui,
                 config.borrow().clone(),
                 Arc::clone(&app_shutting_down),
+            );
+        });
+    }
+
+    {
+        let ui = ui.as_weak();
+        let config = Rc::clone(&config);
+        let drh_version_history = Arc::clone(&drh_version_history);
+        let launcher_version_history = Arc::clone(&launcher_version_history);
+        let pending_drh_version_install = Arc::clone(&pending_drh_version_install);
+        ui.unwrap().on_refresh_version_statuses(move || {
+            let Some(ui) = ui.upgrade() else {
+                return;
+            };
+            // Not loaded yet: the list will be built with what is installed
+            // then.
+            if drh_version_history
+                .lock()
+                .expect("DRH version history lock poisoned")
+                .is_empty()
+            {
+                return;
+            }
+            refresh_version_history_selection(
+                &ui,
+                &config.borrow(),
+                &drh_version_history,
+                &launcher_version_history,
+                &pending_drh_version_install,
             );
         });
     }
@@ -3091,6 +3121,8 @@ fn finish_install_operation_view(ui: &AppWindow, config: &LauncherConfig, messag
     ui.set_install_action_enabled(true);
     ui.set_update_check_enabled(true);
     ui.set_update_check_text("Check for updates".into());
+    // Installed, Older: wherever the install was started.
+    ui.invoke_refresh_version_statuses();
 }
 
 pub(crate) fn release_update_available(

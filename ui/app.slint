@@ -820,6 +820,9 @@ export component AppWindow inherits Window {
     callback refresh-logs();
     callback ensure-logs();
     callback ensure-version-history();
+    // What is installed changed: the version list says so again, from the
+    // releases it already has, with no request.
+    callback refresh-version-statuses();
     callback ensure-mods();
     callback select-mods-page(int);
     callback select-mod(int);
