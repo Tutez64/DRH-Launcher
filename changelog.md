@@ -12,7 +12,7 @@ In each section, what matters to the most players comes first. What only people 
 
 ### Fixed
 
-- 
+- With previews off, installing an older release over a DRH preview keeps the latest release ready to restore, and removes the preview: the preview took its place. When a preview's release comes out, the release before it also stays the one to restore.
 
 ### For modders
 

@@ -638,7 +638,13 @@ pub(crate) fn preserve_previous_slot_on_install(
     let Some(previous) = restore_previous_release_version(config) else {
         return false;
     };
-    preserve_previous_slot_on_install_versions(entries, &active, &previous, target_version)
+    preserve_previous_slot_on_install_versions(
+        entries,
+        &active,
+        &previous,
+        target_version,
+        config.drh_previews,
+    )
 }
 
 pub(crate) fn preserve_previous_slot_on_install_versions(
@@ -646,13 +652,14 @@ pub(crate) fn preserve_previous_slot_on_install_versions(
     active_version: &str,
     previous_version: &str,
     target_version: &str,
+    previews: bool,
 ) -> bool {
     if target_version.trim() == active_version.trim()
         || target_version.trim() == previous_version.trim()
     {
         return false;
     }
-    if preview::keeps_previous(active_version, previous_version, target_version) {
+    if preview::keeps_previous(active_version, previous_version, target_version, previews) {
         return true;
     }
 
@@ -812,16 +819,16 @@ mod tests {
         ];
 
         assert!(preserve_previous_slot_on_install_versions(
-            &entries, "V8", "V10", "V9"
+            &entries, "V8", "V10", "V9", false
         ));
         assert!(preserve_previous_slot_on_install_versions(
-            &entries, "V8", "V10", "V7"
+            &entries, "V8", "V10", "V7", false
         ));
         assert!(!preserve_previous_slot_on_install_versions(
-            &entries, "V10", "V9", "V8"
+            &entries, "V10", "V9", "V8", false
         ));
         assert!(!preserve_previous_slot_on_install_versions(
-            &entries, "V8", "V10", "V10"
+            &entries, "V8", "V10", "V10", false
         ));
     }
 
@@ -837,13 +844,39 @@ mod tests {
             &entries,
             "V21-preview.1",
             "V20",
-            "V21-preview.2"
+            "V21-preview.2",
+            false
         ));
         assert!(!preserve_previous_slot_on_install_versions(
             &entries,
             "V20",
             "V19",
-            "V21-preview.1"
+            "V21-preview.1",
+            false
+        ));
+
+        // Leaving the preview for an older release with previews off: the
+        // preview goes, not the release kept to restore.
+        let entries = vec![
+            test_history_entry("V21-preview.2"),
+            test_history_entry("V20"),
+            test_history_entry("V19"),
+            test_history_entry("V18"),
+        ];
+        assert!(preserve_previous_slot_on_install_versions(
+            &entries,
+            "V21-preview.2",
+            "V20",
+            "V18",
+            false
+        ));
+        // With previews on, Update goes back to the preview: it stays.
+        assert!(!preserve_previous_slot_on_install_versions(
+            &entries,
+            "V21-preview.2",
+            "V20",
+            "V18",
+            true
         ));
     }
 

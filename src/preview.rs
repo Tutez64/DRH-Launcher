@@ -43,10 +43,19 @@ pub fn is_newer(version: &str, than: &str) -> bool {
 }
 
 /// Installing `target` over `active` leaves `previous` where it is, rather
-/// than putting `active` in its place: from one preview to the next, the
-/// release kept to restore stays there, one click away.
-pub fn keeps_previous(active: &str, previous: &str, target: &str) -> bool {
-    is_preview(active) && is_preview(target) && !is_preview(previous)
+/// than putting `active` in its place, when `active` is a preview and
+/// `previous` the release kept to restore. The version to restore is the one
+/// Home's Update would go back to, which it then reaches by swapping the
+/// two, with nothing to download: the release, from one preview to the next,
+/// and for an older release with `previews` off; the preview left, for an
+/// older release with `previews` on. A newer release, as the one the preview
+/// led to, makes the preview worth nothing: the release stays. Going to
+/// `previous` itself swaps the two, as `Restore` does.
+pub fn keeps_previous(active: &str, previous: &str, target: &str, previews: bool) -> bool {
+    is_preview(active)
+        && !is_preview(previous)
+        && target.trim() != previous.trim()
+        && (is_preview(target) || is_newer(target, active) || !previews)
 }
 
 #[cfg(test)]
@@ -102,14 +111,29 @@ mod tests {
 
     #[test]
     fn keeps_the_release_to_restore_from_one_preview_to_the_next() {
-        assert!(keeps_previous("V21-preview.1", "V20", "V21-preview.2"));
-        // From a release, to a release, or with a preview kept: as usual.
-        assert!(!keeps_previous("V20", "V19", "V21-preview.1"));
-        assert!(!keeps_previous("V21-preview.2", "V20", "V21"));
-        assert!(!keeps_previous(
-            "V21-preview.2",
-            "V21-preview.1",
-            "V21-preview.3"
-        ));
+        for previews in [true, false] {
+            assert!(keeps_previous(
+                "V21-preview.1",
+                "V20",
+                "V21-preview.2",
+                previews
+            ));
+            // The release the previews led to: the preview is worth nothing.
+            assert!(keeps_previous("V21-preview.2", "V20", "V21", previews));
+            // Back to the release kept: the two swap, as Restore does.
+            assert!(!keeps_previous("V21-preview.2", "V20", "V20", previews));
+            // From a release, or with a preview kept: as usual.
+            assert!(!keeps_previous("V20", "V19", "V21-preview.1", previews));
+            assert!(!keeps_previous(
+                "V21-preview.2",
+                "V21-preview.1",
+                "V21-preview.3",
+                previews
+            ));
+        }
+        // An older release: Update goes back to the latest release with
+        // previews off, which stays, and to the preview with them on.
+        assert!(keeps_previous("V21-preview.2", "V20", "V18", false));
+        assert!(!keeps_previous("V21-preview.2", "V20", "V18", true));
     }
 }

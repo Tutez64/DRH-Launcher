@@ -2317,8 +2317,7 @@ fn install_latest_release(
 }
 
 /// Installing `release` keeps the version to restore where it is: the
-/// release a player had before a preview, while they go from one preview to
-/// the next.
+/// release a player had before a preview, as `preview::keeps_previous` says.
 fn keeps_release_to_restore(config: &LauncherConfig, release: &PlatformRelease) -> bool {
     let (Some(active), Some(previous)) = (
         installed_active_release_version(config),
@@ -2327,7 +2326,7 @@ fn keeps_release_to_restore(config: &LauncherConfig, release: &PlatformRelease) 
         return false;
     };
     restore_previous_version_available(config)
-        && preview::keeps_previous(&active, &previous, &release.version)
+        && preview::keeps_previous(&active, &previous, &release.version, config.drh_previews)
 }
 
 struct InstallLatestReleaseRequest {
