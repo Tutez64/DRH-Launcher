@@ -7,6 +7,7 @@ use crate::atomic_file;
 use crate::diagnostics;
 use crate::github_releases::PlatformRelease;
 use crate::paths;
+use crate::preview::is_preview;
 use crate::release_manifest::{
     ManifestLaunchOptions, ReleaseManifest, manifest_includes_frame_rate,
     manifest_includes_steam_buildid, normalize_sha256,
@@ -40,6 +41,21 @@ impl InstalledState {
         let contents = serde_json::to_string_pretty(self)
             .map_err(|error| io::Error::new(io::ErrorKind::InvalidData, error))?;
         atomic_file::write(&path, contents.as_bytes())
+    }
+
+    /// Turning previews on or off says which of a preview and a release the
+    /// player wants: a version skipped between the two, by a restore or an
+    /// update that swapped them, no longer is. A skip between two releases
+    /// stays. True when it forgot one.
+    pub fn forget_preview_skip(&mut self) -> bool {
+        let between = self
+            .blocked_update_version
+            .as_deref()
+            .is_some_and(|skipped| is_preview(skipped) || is_preview(&self.active.version));
+        if between {
+            self.blocked_update_version = None;
+        }
+        between
     }
 }
 
@@ -158,6 +174,27 @@ mod tests {
         assert_eq!(loaded.active.version, "V2");
         assert_eq!(loaded.previous.unwrap().version, "V1");
         assert_eq!(loaded.blocked_update_version.as_deref(), Some("V3"));
+    }
+
+    #[test]
+    fn forgets_a_skip_between_a_preview_and_a_release() {
+        let state = |active: &str, skipped: &str| InstalledState {
+            active: test_installed_release(active),
+            previous: Some(test_installed_release(skipped)),
+            blocked_update_version: Some(skipped.to_string()),
+        };
+
+        // Back on the release, the preview skipped; on the preview, the release.
+        for (active, skipped) in [("V20", "V21-preview.2"), ("V21-preview.2", "V20")] {
+            let mut state = state(active, skipped);
+            assert!(state.forget_preview_skip());
+            assert_eq!(state.blocked_update_version, None);
+        }
+
+        // Between two releases, the option has nothing to say.
+        let mut releases = state("V19", "V20");
+        assert!(!releases.forget_preview_skip());
+        assert_eq!(releases.blocked_update_version.as_deref(), Some("V20"));
     }
 
     #[test]

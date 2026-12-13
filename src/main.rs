@@ -938,6 +938,26 @@ fn run(startup_notice: Option<String>, confirm_mods: bool) -> Result<(), slint::
                                 "DRH previews turned off."
                             },
                         );
+                        // A version skipped between a preview and a
+                        // release: the option just said which one is wanted.
+                        if let Some(install_dir) = config.install_dir.as_deref()
+                            && let Ok(mut state) =
+                                install_metadata::InstalledState::load(install_dir)
+                            && state.forget_preview_skip()
+                        {
+                            match state.save(install_dir) {
+                                Ok(()) => log_for_config(
+                                    &config,
+                                    diagnostics::LogLevel::Info,
+                                    "Skipped version between a preview and a release forgotten.",
+                                ),
+                                Err(error) => log_for_config(
+                                    &config,
+                                    diagnostics::LogLevel::Warn,
+                                    &format!("Could not forget the skipped version: {error}"),
+                                ),
+                            }
+                        }
                         // Found for the other choice: it no longer says
                         // what Home offers.
                         latest_release
