@@ -142,6 +142,10 @@ export component SecondaryButton inherits Rectangle {
 
 export component StepperButton inherits Rectangle {
     in property <string> text;
+    // In place of `text`, for a symbol the launcher's fonts lack: written,
+    // it has the system look for a font with it, at a cost (see Fonts in
+    // docs/architecture.md).
+    in property <image> icon;
     in property <bool> enabled: true;
     callback clicked();
 
@@ -153,13 +157,21 @@ export component StepperButton inherits Rectangle {
     background: !root.enabled ? Theme.surface : touch.pressed ? Theme.surface-pressed : touch.has-hover ? Theme.surface-accent : Theme.surface-raised;
     animate background, border-color { duration: Theme.motion-fast; }
 
-    Text {
+    if root.icon.width == 0 : Text {
         text: root.text;
         color: root.enabled ? Theme.text-primary : Theme.text-disabled;
         font-size: Theme.text-size(18px);
         font-weight: 800;
         horizontal-alignment: center;
         vertical-alignment: center;
+    }
+
+    // As large as the character it stands for.
+    if root.icon.width > 0 : Image {
+        width: Theme.text-size(18px);
+        height: self.width;
+        source: root.icon;
+        colorize: root.enabled ? Theme.text-primary : Theme.text-disabled;
     }
 
     touch := TouchArea {
@@ -191,9 +203,20 @@ export component ErrorBanner inherits Rectangle {
         padding-right: 8px;
         spacing: 8px;
 
+        VerticalLayout {
+            alignment: center;
+
+            Image {
+                width: Theme.text-size(14px);
+                height: self.width;
+                source: @image-url("icons/warning.svg");
+                colorize: Theme.text-primary;
+            }
+        }
+
         Text {
             horizontal-stretch: 1;
-            text: "⚠ " + root.text;
+            text: root.text;
             color: Theme.text-primary;
             font-size: Theme.text-size(13px);
             overflow: elide;
@@ -226,7 +249,7 @@ export component ErrorBanner inherits Rectangle {
             alignment: center;
 
             StepperButton {
-                text: "✕";
+                icon: @image-url("icons/close.svg");
                 clicked => {
                     root.dismiss();
                 }
@@ -833,7 +856,7 @@ export component NavButton inherits Rectangle {
     badge-pill := Rectangle {
         visible: root.badge-shown;
         height: root.badge-kind == NavBadgeKind.problem ? 20px : 18px;
-        width: badge-label.preferred-width + (root.badge-kind == NavBadgeKind.attention ? 0px : 12px);
+        width: root.badge-kind == NavBadgeKind.problem ? Theme.text-size(12px) + 12px : badge-label.preferred-width + (root.badge-kind == NavBadgeKind.attention ? 0px : 12px);
         x: parent.width - self.width - 10px;
         y: (parent.height - self.height) / 2;
         border-radius: 4px;
@@ -841,8 +864,16 @@ export component NavButton inherits Rectangle {
         border-color: Theme.accent-warm;
         background: root.badge-kind == NavBadgeKind.discover ? Theme.accent-warm : root.badge-kind == NavBadgeKind.problem ? Theme.surface-selected : transparent;
 
+        // The problem's ⚠ is drawn, as on a label.
+        if root.badge-kind == NavBadgeKind.problem : Image {
+            width: Theme.text-size(12px);
+            height: self.width;
+            source: @image-url("icons/warning.svg");
+            colorize: Theme.text-primary;
+        }
+
         badge-label := Text {
-            text: root.badge;
+            text: root.badge-kind == NavBadgeKind.problem ? "" : root.badge;
             color: root.badge-kind == NavBadgeKind.discover ? Theme.app-background : root.badge-kind == NavBadgeKind.problem ? Theme.text-primary : Theme.accent-warm;
             font-size: Theme.text-size(root.badge-kind == NavBadgeKind.discover ? 10px : 11px);
             font-weight: root.badge-kind == NavBadgeKind.discover ? 800 : 700;
@@ -1737,20 +1768,40 @@ export component ModTag inherits Rectangle {
     callback show-tooltip(string, length, length);
     callback hide-tooltip();
 
+    property <bool> problem: root.tag.kind == ModTagKind.problem;
+
     height: 20px;
-    width: label.preferred-width + 14px;
+    width: content.preferred-width;
     border-radius: 4px;
     border-width: 1px;
     border-color: root.tag.kind == ModTagKind.problem ? Theme.accent-warm : root.tag.kind == ModTagKind.risk ? Theme.accent-primary : root.tag.kind == ModTagKind.warning ? Theme.text-warning : Theme.border-neutral;
     background: root.tag.kind == ModTagKind.problem ? Theme.surface-selected : root.tag.kind == ModTagKind.risk ? Theme.surface-accent : transparent;
 
-    label := Text {
-        text: root.tag.text;
-        color: root.tag.kind == ModTagKind.problem ? Theme.text-primary : root.tag.kind == ModTagKind.risk ? Theme.accent-primary-hover : root.tag.kind == ModTagKind.warning ? Theme.text-warning : Theme.text-support;
-        font-size: Theme.text-size(11px);
-        font-weight: 700;
-        horizontal-alignment: center;
-        vertical-alignment: center;
+    content := HorizontalLayout {
+        padding-left: 7px;
+        padding-right: 7px;
+        spacing: 3px;
+
+        // A problem asks for an action: its ⚠ comes before the words.
+        if root.problem : VerticalLayout {
+            alignment: center;
+
+            Image {
+                width: Theme.text-size(11px);
+                height: self.width;
+                source: @image-url("icons/warning.svg");
+                colorize: Theme.text-primary;
+            }
+        }
+
+        Text {
+            text: root.tag.text;
+            color: root.problem ? Theme.text-primary : root.tag.kind == ModTagKind.risk ? Theme.accent-primary-hover : root.tag.kind == ModTagKind.warning ? Theme.text-warning : Theme.text-support;
+            font-size: Theme.text-size(11px);
+            font-weight: 700;
+            horizontal-alignment: center;
+            vertical-alignment: center;
+        }
     }
 
     changed hovering => {
@@ -2104,7 +2155,7 @@ export component ModRow inherits Rectangle {
             alignment: center;
 
             StepperButton {
-                text: "▲";
+                icon: @image-url("icons/triangle-up.svg");
                 enabled: root.can-move-up && !root.busy;
                 clicked => {
                     root.moved(-1);
@@ -2116,7 +2167,7 @@ export component ModRow inherits Rectangle {
             alignment: center;
 
             StepperButton {
-                text: "▼";
+                icon: @image-url("icons/triangle-down.svg");
                 enabled: root.can-move-down && !root.busy;
                 clicked => {
                     root.moved(1);

@@ -8,7 +8,7 @@ In each section, what matters to the most players comes first. What only people 
 
 ### Improved
 
-- 
+- The Mods page opens faster the first time, 28 ms in place of 76 in a measure: its symbols (⚠, the load order's arrows, a banner's ✕) are drawn by the launcher rather than looked up in the system's fonts, which also makes them look the same on every system.
 
 ### Fixed
 

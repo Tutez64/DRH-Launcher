@@ -2208,7 +2208,7 @@ fn dependency_tags(page: &Page, m: &InstalledMod) -> Vec<ModTagView> {
     let enabled = page.enabled.contains(&m.id);
     let tag = if !needers.is_empty() && !enabled {
         tag_view(
-            "⚠ needed",
+            "needed",
             &format!(
                 "Disabled: the game fails {} until it is enabled.",
                 names(page, &needers)
@@ -2283,11 +2283,7 @@ fn other_tags(installed_from: Option<Option<&Origin>>, issues: &[Issue]) -> Vec<
         if issue.warning {
             tag_view(&issue.label, &issue.message, ModTagKind::Warning)
         } else {
-            tag_view(
-                &format!("⚠ {}", issue.label),
-                &issue.message,
-                ModTagKind::Problem,
-            )
+            tag_view(&issue.label, &issue.message, ModTagKind::Problem)
         }
     }));
     tags
@@ -2913,10 +2909,10 @@ fn run_tags(page: &Page, m: &InstalledMod) -> Vec<ModTagView> {
                     issue.label
                 ));
             }
-            tags.push(tag_view("⚠ failed", &tooltip, ModTagKind::Problem));
+            tags.push(tag_view("failed", &tooltip, ModTagKind::Problem));
         }
         "skipped" => tags.push(tag_view(
-            "⚠ skipped",
+            "skipped",
             &reason("The last game skipped it: its folder or mod.json was missing"),
             ModTagKind::Problem,
         )),
@@ -3872,7 +3868,7 @@ mod tests {
                 .map(|tag| tag.text.to_string())
                 .collect::<Vec<_>>()
         };
-        assert_eq!(text(&page, "mine"), ["⚠ failed"]);
+        assert_eq!(text(&page, "mine"), ["failed"]);
         assert_eq!(text(&page, "other"), ["mixed"]);
         assert!(text(&page, "lib").is_empty());
         // Partly interpreted: a warning, not a problem for the sidebar.
@@ -3901,7 +3897,7 @@ mod tests {
         assert!(text(&page, "other").is_empty());
 
         page.enabled.retain(|id| id != "lib");
-        assert_eq!(text(&page, "lib"), ["⚠ needed"]);
+        assert_eq!(text(&page, "lib"), ["needed"]);
 
         page.enabled.retain(|id| id != "mine");
         assert_eq!(text(&page, "lib"), ["not needed"]);

@@ -2342,11 +2342,28 @@ export component AppWindow inherits Window {
                         }
 
                         // How the last game went with the mods.
-                        if !root.mod-detail-open && root.mods-page == 0 && root.mods-run-text != "" : Text {
-                            text: (root.mods-run-warning ? "⚠ " : "") + root.mods-run-text;
-                            color: root.mods-run-warning ? Theme.accent-warm : Theme.text-support;
-                            font-size: Theme.text-size(13px);
-                            wrap: word-wrap;
+                        if !root.mod-detail-open && root.mods-page == 0 && root.mods-run-text != "" : HorizontalLayout {
+                            spacing: 5px;
+
+                            if root.mods-run-warning : VerticalLayout {
+                                alignment: start;
+                                padding-top: 2px;
+
+                                Image {
+                                    width: Theme.text-size(13px);
+                                    height: self.width;
+                                    source: @image-url("icons/warning.svg");
+                                    colorize: Theme.accent-warm;
+                                }
+                            }
+
+                            Text {
+                                horizontal-stretch: 1;
+                                text: root.mods-run-text;
+                                color: root.mods-run-warning ? Theme.accent-warm : Theme.text-support;
+                                font-size: Theme.text-size(13px);
+                                wrap: word-wrap;
+                            }
                         }
 
                         if !root.mod-detail-open && root.mod-entries.length == 0 : Text {
@@ -3576,11 +3593,28 @@ export component AppWindow inherits Window {
                     wrap: word-wrap;
                 }
 
-                if root.mod-elsewhere-error != "" : Text {
-                    text: "⚠ " + root.mod-elsewhere-error;
-                    color: Theme.text-problem;
-                    font-size: Theme.text-size(13px);
-                    wrap: word-wrap;
+                if root.mod-elsewhere-error != "" : HorizontalLayout {
+                    spacing: 5px;
+
+                    VerticalLayout {
+                        alignment: start;
+                        padding-top: 2px;
+
+                        Image {
+                            width: Theme.text-size(13px);
+                            height: self.width;
+                            source: @image-url("icons/warning.svg");
+                            colorize: Theme.text-problem;
+                        }
+                    }
+
+                    Text {
+                        horizontal-stretch: 1;
+                        text: root.mod-elsewhere-error;
+                        color: Theme.text-problem;
+                        font-size: Theme.text-size(13px);
+                        wrap: word-wrap;
+                    }
                 }
 
                 HorizontalLayout {
