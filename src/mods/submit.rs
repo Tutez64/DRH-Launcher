@@ -22,8 +22,10 @@ use crate::error_chain::with_sources;
 const INDEX_REPOSITORY: &str = "Tutez64/DRH-Mods-Index";
 
 /// `fork_owner` is the account holding the fork, the source's owner unless
-/// given. Without `open_browser`, the pages to open are only printed.
-pub fn submit_mod(dir: &Path, fork_owner: Option<&str>, open_browser: bool) -> Result<(), String> {
+/// given. With `gh`, the author opens the pull request with GitHub's CLI:
+/// no page opens in the browser, and the command and what the page would
+/// have shown are printed.
+pub fn submit_mod(dir: &Path, fork_owner: Option<&str>, gh: bool) -> Result<(), String> {
     let manifest_text = fs::read_to_string(dir.join("mod.json"))
         .map_err(|error| format!("{}: no readable mod.json: {error}", dir.display()))?;
     let manifest = Manifest::parse(&manifest_text).map_err(|problems| problems.join("\n"))?;
@@ -59,7 +61,7 @@ pub fn submit_mod(dir: &Path, fork_owner: Option<&str>, open_browser: bool) -> R
         check_release(&entry, &work)?;
         if !page_exists(&fork)? {
             let fork_page = format!("https://github.com/{INDEX_REPOSITORY}/fork");
-            let opened = open_browser && crate::open_url(&fork_page).is_ok();
+            let opened = !gh && crate::open_url(&fork_page).is_ok();
             return Err(format!(
                 "No fork of the index at {fork}: fork it ({fork_page}{}), then run this again.",
                 if opened {
@@ -87,14 +89,15 @@ pub fn submit_mod(dir: &Path, fork_owner: Option<&str>, open_browser: bool) -> R
     } else {
         println!("Pushed {branch} to {fork}. Open the pull request: {compare}");
     }
-    println!(
-        "Or, with GitHub's CLI: {}",
-        gh_pr_create(&pushed, &owner, &entry)
-    );
-    if !template.is_empty() {
-        println!("{template}");
-    }
-    if open_browser && let Err(error) = crate::open_url(&compare) {
+    if gh {
+        println!(
+            "Or, with GitHub's CLI: {}",
+            gh_pr_create(&pushed, &owner, &entry)
+        );
+        if !template.is_empty() {
+            println!("{template}");
+        }
+    } else if let Err(error) = crate::open_url(&compare) {
         println!("warning: could not open the browser: {error}");
     }
     Ok(())
@@ -102,7 +105,7 @@ pub fn submit_mod(dir: &Path, fork_owner: Option<&str>, open_browser: bool) -> R
 
 /// The index's pull request template, on one line. It tells the author what
 /// opening the pull request agrees to: the compare page shows it, `gh pr
-/// create` does not, so the command prints it.
+/// create` does not, so `--gh` prints it.
 fn pull_request_template(index: &Path) -> String {
     fs::read_to_string(index.join(".github").join("pull_request_template.md"))
         .unwrap_or_default()

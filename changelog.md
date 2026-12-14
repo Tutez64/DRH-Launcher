@@ -18,5 +18,4 @@ In each section, what matters to the most players comes first. What only people 
 
 ### For modders
 
-- `--submit-mod <dir> --no-browser` opens no page in the browser, neither the pull request's nor the fork's: it only prints them, with the `gh pr create` command that opens the pull request, for an author or an agent working from a terminal.
-- `--submit-mod` prints the index's pull request template, which says that opening the pull request publishes its entries under CC BY 4.0: the page that opens it shows that text, the `gh pr create` command it prints does not.
+- `--submit-mod <dir> --gh` is for an author, or an agent working for one, who opens the pull request with GitHub's CLI: it opens no page in the browser, neither the pull request's nor the fork's, and prints the `gh pr create` command with the index's pull request template, which says that opening the pull request publishes its entries under CC BY 4.0. The page shows that text, the command does not. Without `--gh`, `--submit-mod` no longer prints the command.
