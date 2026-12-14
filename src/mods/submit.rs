@@ -22,8 +22,8 @@ use crate::error_chain::with_sources;
 const INDEX_REPOSITORY: &str = "Tutez64/DRH-Mods-Index";
 
 /// `fork_owner` is the account holding the fork, the source's owner unless
-/// given.
-pub fn submit_mod(dir: &Path, fork_owner: Option<&str>) -> Result<(), String> {
+/// given. Without `open_browser`, the pages to open are only printed.
+pub fn submit_mod(dir: &Path, fork_owner: Option<&str>, open_browser: bool) -> Result<(), String> {
     let manifest_text = fs::read_to_string(dir.join("mod.json"))
         .map_err(|error| format!("{}: no readable mod.json: {error}", dir.display()))?;
     let manifest = Manifest::parse(&manifest_text).map_err(|problems| problems.join("\n"))?;
@@ -59,15 +59,21 @@ pub fn submit_mod(dir: &Path, fork_owner: Option<&str>) -> Result<(), String> {
         check_release(&entry, &work)?;
         if !page_exists(&fork)? {
             let fork_page = format!("https://github.com/{INDEX_REPOSITORY}/fork");
-            let _ = crate::open_url(&fork_page);
+            let opened = open_browser && crate::open_url(&fork_page).is_ok();
             return Err(format!(
-                "No fork of the index at {fork}: fork it ({fork_page}, opened in your browser), then run this again."
+                "No fork of the index at {fork}: fork it ({fork_page}{}), then run this again.",
+                if opened {
+                    ", opened in your browser"
+                } else {
+                    ""
+                }
             ));
         }
-        commit_and_push(&work, &base, &entry, &fork)
+        let template = pull_request_template(&work);
+        commit_and_push(&work, &base, &entry, &fork).map(|pushed| (pushed, template))
     });
     let _ = fs::remove_dir_all(&work);
-    let pushed = result?;
+    let (pushed, template) = result?;
     let Pushed { base, branch, .. } = &pushed;
 
     let compare = format!(
@@ -85,10 +91,24 @@ pub fn submit_mod(dir: &Path, fork_owner: Option<&str>) -> Result<(), String> {
         "Or, with GitHub's CLI: {}",
         gh_pr_create(&pushed, &owner, &entry)
     );
-    if let Err(error) = crate::open_url(&compare) {
+    if !template.is_empty() {
+        println!("{template}");
+    }
+    if open_browser && let Err(error) = crate::open_url(&compare) {
         println!("warning: could not open the browser: {error}");
     }
     Ok(())
+}
+
+/// The index's pull request template, on one line. It tells the author what
+/// opening the pull request agrees to: the compare page shows it, `gh pr
+/// create` does not, so the command prints it.
+fn pull_request_template(index: &Path) -> String {
+    fs::read_to_string(index.join(".github").join("pull_request_template.md"))
+        .unwrap_or_default()
+        .split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ")
 }
 
 /// The release, checked as the index CI will check it against the index
@@ -322,10 +342,6 @@ mod tests {
                 replaced: false,
             }
         );
-        assert_eq!(
-            gh_pr_create(&pushed_first, "me", &entry()),
-            "gh pr create --repo Tutez64/DRH-Mods-Index --base master --head me:cool_hud --title \"Add cool_hud\" --body \"cool_hud 0.2.0\""
-        );
         let pushed = || git(Some(&fork), &["show", "cool_hud:mods/cool_hud/0.2.0.json"]).unwrap();
         assert_eq!(pushed() + "\n", entry().to_file_text());
         let message = || git(Some(&fork), &["log", "-1", "--format=%s|%b", "cool_hud"]).unwrap();
@@ -354,12 +370,12 @@ mod tests {
         next.version = "0.3.0".to_string();
         let pushed_next = submit(&next).unwrap();
         assert_eq!(
-            (pushed_next.branch.as_str(), pushed_next.replaced),
-            ("cool_hud", true)
-        );
-        assert_eq!(
-            gh_pr_create(&pushed_next, "me", &next),
-            "gh pr create --repo Tutez64/DRH-Mods-Index --base master --head me:cool_hud --title \"Update cool_hud\" --body \"cool_hud 0.3.0\""
+            (
+                pushed_next.branch.as_str(),
+                pushed_next.title.as_str(),
+                pushed_next.replaced
+            ),
+            ("cool_hud", "Update cool_hud", true)
         );
         assert_eq!(message(), "Update cool_hud|cool_hud 0.3.0");
         let files = git(
@@ -368,5 +384,38 @@ mod tests {
         )
         .unwrap();
         assert_eq!(files, "mods/cool_hud/0.3.0.json");
+    }
+
+    #[test]
+    fn reads_the_pull_request_template_on_one_line() {
+        let index = tempfile::tempdir().unwrap();
+        assert_eq!(pull_request_template(index.path()), "");
+
+        fs::create_dir(index.path().join(".github")).unwrap();
+        fs::write(
+            index.path().join(".github/pull_request_template.md"),
+            "Opening this pull request publishes its entries\nunder CC BY 4.0.\r\n",
+        )
+        .unwrap();
+
+        assert_eq!(
+            pull_request_template(index.path()),
+            "Opening this pull request publishes its entries under CC BY 4.0."
+        );
+    }
+
+    #[test]
+    fn gives_the_gh_command_that_opens_the_pull_request() {
+        let pushed = Pushed {
+            base: "master".to_string(),
+            branch: "cool_hud".to_string(),
+            title: "Update cool_hud".to_string(),
+            replaced: true,
+        };
+
+        assert_eq!(
+            gh_pr_create(&pushed, "me", &entry()),
+            "gh pr create --repo Tutez64/DRH-Mods-Index --base master --head me:cool_hud --title \"Update cool_hud\" --body \"cool_hud 0.2.0\""
+        );
     }
 }

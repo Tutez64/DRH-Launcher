@@ -21,9 +21,9 @@ pub enum Command {
     Pack(PathBuf, PathBuf),
     /// The mod's folder or zip.
     Run(PathBuf),
-    /// The mod's folder, and the account holding the index fork when it is
-    /// not the repository's owner.
-    Submit(PathBuf, Option<String>),
+    /// The mod's folder, the account holding the index fork when it is not
+    /// the repository's owner, and whether to open the pages in the browser.
+    Submit(PathBuf, Option<String>, bool),
     /// Index CI: an added entry, the index it joins, a work folder, and
     /// whether a reviewer accepted a takeover.
     CheckEntry(PathBuf, PathBuf, PathBuf, bool),
@@ -37,7 +37,7 @@ const USAGE: &str = "usage:
   DRH-Launcher --check-mod <dir>
   DRH-Launcher --run-mod <dir or zip>
   DRH-Launcher --pack-mod <dir> [<out-dir>]
-  DRH-Launcher --submit-mod <dir> [<fork-owner>]
+  DRH-Launcher --submit-mod <dir> [<fork-owner>] [--no-browser]
 index CI:
   DRH-Launcher --check-entry <entry.json> <base-index-dir> <work-dir> [--takeover]
   DRH-Launcher --build-index <index-dir> <out-file> [<broken-file>]";
@@ -66,9 +66,19 @@ pub fn from_args(args: &[OsString]) -> Option<Result<Command, String>> {
         ("--pack-mod", [dir]) => Command::Pack(dir.clone(), PathBuf::from(".")),
         ("--pack-mod", [dir, out]) => Command::Pack(dir.clone(), out.clone()),
         ("--run-mod", [path]) => Command::Run(path.clone()),
-        ("--submit-mod", [dir]) => Command::Submit(dir.clone(), None),
-        ("--submit-mod", [dir, owner]) => {
-            Command::Submit(dir.clone(), Some(owner.to_string_lossy().into_owned()))
+        ("--submit-mod", rest) => {
+            let (flags, operands): (Vec<_>, Vec<_>) = rest
+                .iter()
+                .partition(|arg| arg.as_os_str() == "--no-browser");
+            match (operands.as_slice(), flags.len()) {
+                ([dir], 0 | 1) => Command::Submit((*dir).clone(), None, flags.is_empty()),
+                ([dir, owner], 0 | 1) => Command::Submit(
+                    (*dir).clone(),
+                    Some(owner.to_string_lossy().into_owned()),
+                    flags.is_empty(),
+                ),
+                _ => return Some(Err(USAGE.to_string())),
+            }
         }
         ("--check-entry", [entry, base, work]) => {
             Command::CheckEntry(entry.clone(), base.clone(), work.clone(), false)
@@ -140,7 +150,9 @@ fn run(command: Command) -> Result<(), String> {
             println!("{}", packed.entry.display());
             Ok(())
         }
-        Command::Submit(dir, owner) => submit_mod(&dir, owner.as_deref()),
+        Command::Submit(dir, owner, open_browser) => {
+            submit_mod(&dir, owner.as_deref(), open_browser)
+        }
         Command::CheckEntry(entry, base, work, takeover) => {
             let report = check_entry(&entry, &base, &work, takeover);
             for note in &report.notes {
@@ -247,9 +259,35 @@ mod tests {
             from_args(&args(&["--submit-mod", "dir", "me"])),
             Some(Ok(Command::Submit(
                 PathBuf::from("dir"),
-                Some("me".to_string())
+                Some("me".to_string()),
+                true
             )))
         );
+        for list in [
+            ["--submit-mod", "dir", "--no-browser"].as_slice(),
+            &["--submit-mod", "--no-browser", "dir"],
+        ] {
+            assert_eq!(
+                from_args(&args(list)),
+                Some(Ok(Command::Submit(PathBuf::from("dir"), None, false))),
+                "{list:?}"
+            );
+        }
+        assert_eq!(
+            from_args(&args(&["--submit-mod", "dir", "me", "--no-browser"])),
+            Some(Ok(Command::Submit(
+                PathBuf::from("dir"),
+                Some("me".to_string()),
+                false
+            )))
+        );
+        for list in [
+            ["--submit-mod", "--no-browser"].as_slice(),
+            &["--submit-mod", "dir", "--no-browser", "--no-browser"],
+            &["--submit-mod", "dir", "me", "extra"],
+        ] {
+            assert!(matches!(from_args(&args(list)), Some(Err(_))), "{list:?}");
+        }
         assert!(matches!(from_args(&args(&["--check-mod"])), Some(Err(_))));
         assert!(matches!(
             from_args(&args(&["--pack-mod", "a", "b", "c"])),
