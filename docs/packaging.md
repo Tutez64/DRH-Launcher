@@ -19,8 +19,8 @@ artifacts. `SHA256SUMS` is provided for manual verification.
 The draft GitHub Release notes start with a prominent `Download DRH Launcher`
 section using simple operating-system labels: Linux, Windows and macOS. These
 links point to the three user-facing packages only, followed by a bold Markdown
-link to the README installation instructions and a `Changelog` section for the
-generated release notes.
+link to the README installation instructions and a `Changelog` section with the
+sections of `changelog.md` as the tag has them; GitHub's generated notes follow.
 
 ## Linux User Installation
 

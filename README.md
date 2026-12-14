@@ -45,20 +45,20 @@ On newer macOS versions, you may also need to allow it from
 
 ## Features
 
-- Install, update, and launch Dungeon Rampage Haxe.
+- Install, update, and launch Dungeon Rampage Haxe, and optionally try its previews before their release.
 - Browse, install, update, enable, and order mods from the reviewed
   [mod index](https://github.com/Tutez64/DRH-Mods-Index), with what they need;
   or install one from a zip or a GitHub repository.
-- Match the game frame rate to the primary display refresh rate automatically or choose a preset or custom value.
 - Use recommended launch options by default or adjust them as you wish.
-- Optionally, use a pre-launch command and custom extra game arguments.
+- Optionally, use a pre-launch command, environment variables and custom extra game arguments.
 - Show the live Dungeon Rampage player count (includes DRH).
-- Warn if Steam is missing or not running, or if this DRH version is based on an outdated Dungeon Rampage release.
+- Start Steam from Home or when the launcher opens, and warn if Steam is missing or not running, or if this DRH version is based on an outdated Dungeon Rampage release.
 - Show launcher and game session logs.
 - Browse DRH and DRH Launcher release history, read changelogs, and install older DRH versions.
 - Update itself when a new release is available.
 - Make, test, and publish a mod from the command line: see
   [Making a mod](https://github.com/Tutez64/Dungeon-Rampage-Haxe/blob/master/docs/making-a-mod.md).
+- For DRH before V16, which takes its frame rate from the launcher, match it to the primary display refresh rate automatically or choose a preset or custom value.
 - ...more to come!
 
 ## Community
