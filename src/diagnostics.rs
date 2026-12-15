@@ -22,15 +22,6 @@ impl LogLevel {
     }
 }
 
-pub(crate) fn is_operation_error_message(message: &str) -> bool {
-    message.starts_with("Could not ")
-        || message.starts_with("No ")
-        || message.contains(" failed")
-        || message.contains(" missing")
-        || message.contains(" mismatch")
-        || message.contains("Mismatch")
-}
-
 pub(crate) const LAUNCHER_LOG_VIEW_MAX_BYTES: usize = 24 * 1024;
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -164,19 +155,6 @@ mod tests {
     use super::*;
     use std::fs;
     use tempfile::tempdir;
-
-    #[test]
-    fn classifies_operation_error_messages() {
-        assert!(is_operation_error_message(
-            "SHA-256 mismatch for asset: expected abc, got def"
-        ));
-        assert!(is_operation_error_message(
-            "Downloaded size mismatch for asset: expected 10 bytes, got 9 bytes"
-        ));
-        assert!(!is_operation_error_message(
-            "Installed V2. Previous version: V1"
-        ));
-    }
 
     #[test]
     fn writes_and_reads_recent_log_entries() {

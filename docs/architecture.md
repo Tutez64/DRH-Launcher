@@ -134,6 +134,8 @@ The exact executable names and native libraries vary by platform.
 
 `Dungeon Rampage Haxe/previous/` is reserved for a simple rollback path. It contains the previous `current/` directory after an update replaces it.
 
+Beside them, an install, a repair or a restore keeps the version it replaces in a hidden folder until it is done. The next of these operations clears one left behind: it goes back to `current/` when that is missing and the folder holds the current version, and is deleted otherwise.
+
 ## Install State
 
 The launcher should model installation state explicitly instead of relying on scattered booleans.

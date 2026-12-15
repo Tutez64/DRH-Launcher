@@ -436,7 +436,7 @@ fn run(startup_notice: Option<String>, confirm_mods: bool) -> Result<(), slint::
             let repair_from_cache = matches!(install_status.state, InstallState::BrokenInstall);
             let app_shutting_down = Arc::clone(&app_shutting_down);
             thread::spawn(move || {
-                let message = if repair_from_cache {
+                let result = if repair_from_cache {
                     repair_active_install(
                         &ui,
                         &install_dir,
@@ -444,7 +444,6 @@ fn run(startup_notice: Option<String>, confirm_mods: bool) -> Result<(), slint::
                         &app_shutting_down,
                         &release_source,
                     )
-                    .unwrap_or_else(|error| error)
                 } else {
                     install_latest_release(
                         &ui,
@@ -460,7 +459,7 @@ fn run(startup_notice: Option<String>, confirm_mods: bool) -> Result<(), slint::
                     )
                 };
 
-                log_install_failure(&install_dir, &message);
+                log_install_failure(&install_dir, &result);
 
                 let event_config = config.clone();
                 invoke_on_event_loop(&config, &app_shutting_down, move || {
@@ -468,7 +467,7 @@ fn run(startup_notice: Option<String>, confirm_mods: bool) -> Result<(), slint::
                         return;
                     };
 
-                    finish_install_operation_view(&ui, &event_config, &message);
+                    finish_install_operation_view(&ui, &event_config, &result);
                 });
             });
         });
@@ -822,15 +821,15 @@ fn run(startup_notice: Option<String>, confirm_mods: bool) -> Result<(), slint::
             let release_source = release_source.clone();
             let app_shutting_down = Arc::clone(&app_shutting_down);
             thread::spawn(move || {
-                let message = repair_active_install(
+                let result = repair_active_install(
                     &ui,
                     &install_dir,
                     &config,
                     &app_shutting_down,
                     &release_source,
                 )
-                .unwrap_or_else(|error| format!("Could not reinstall current version: {error}"));
-                log_install_failure(&install_dir, &message);
+                .map_err(|error| format!("Could not reinstall current version: {error}"));
+                log_install_failure(&install_dir, &result);
 
                 let event_config = config.clone();
                 invoke_on_event_loop(&config, &app_shutting_down, move || {
@@ -838,7 +837,7 @@ fn run(startup_notice: Option<String>, confirm_mods: bool) -> Result<(), slint::
                         return;
                     };
 
-                    finish_install_operation_view(&ui, &event_config, &message);
+                    finish_install_operation_view(&ui, &event_config, &result);
                 });
             });
         });
@@ -1676,12 +1675,13 @@ fn run(startup_notice: Option<String>, confirm_mods: bool) -> Result<(), slint::
                     &release_source,
                     config_snapshot.drh_previews,
                 );
-                let message = match discover_platform_release_by_tag_for_install(
+                let result = discover_platform_release_by_tag_for_install(
                     &release_source,
                     Platform::current(),
                     &version,
-                ) {
-                    Ok(release) => install_platform_release(
+                )
+                .and_then(|release| {
+                    install_platform_release(
                         &ui,
                         &install_dir,
                         &config_snapshot,
@@ -1697,10 +1697,9 @@ fn run(startup_notice: Option<String>, confirm_mods: bool) -> Result<(), slint::
                                 version.as_str(),
                             ),
                         },
-                    ),
-                    Err(error) => error,
-                };
-                log_install_failure(&install_dir, &message);
+                    )
+                });
+                log_install_failure(&install_dir, &result);
 
                 let event_config = config_snapshot.clone();
                 invoke_on_event_loop(&config_snapshot, &app_shutting_down, move || {
@@ -1708,13 +1707,13 @@ fn run(startup_notice: Option<String>, confirm_mods: bool) -> Result<(), slint::
                         return;
                     };
 
-                    finish_install_operation_view(&ui, &event_config, &message);
+                    finish_install_operation_view(&ui, &event_config, &result);
                     ui.set_refresh_version_history_enabled(true);
-                    set_status_message(&ui, home_message_from_status(&message));
+                    set_status_message(&ui, home_message_from_install(&result));
                     // Home says it too, with the game's state; the Versions
                     // page is where the install was asked for.
-                    if diagnostics::is_operation_error_message(&message) {
-                        show_page_error(&ui, page::VERSIONS, message.clone(), false);
+                    if let Err(error) = &result {
+                        show_page_error(&ui, page::VERSIONS, error.clone(), false);
                     }
                     refresh_version_history_selection(
                         &ui,
@@ -2046,7 +2045,7 @@ fn run(startup_notice: Option<String>, confirm_mods: bool) -> Result<(), slint::
                 Err(error) => {
                     let message = format!("Could not open Steam store: {error}");
                     log_for_config(&config.borrow(), diagnostics::LogLevel::Error, &message);
-                    set_status_message(&ui, home_message_from_status(&message));
+                    set_status_message(&ui, HomeMessage::error(message));
                 }
             }
         });
@@ -2329,41 +2328,36 @@ fn install_latest_release(
     app_shutting_down: &AtomicBool,
     release_source: &ReleaseSource,
     request: InstallLatestReleaseRequest,
-) -> String {
+) -> Result<String, String> {
     let InstallLatestReleaseRequest {
         latest_release,
         release,
         repair_current,
     } = request;
     let release = match release {
-        Some(release) if release.metadata_source == ReleaseMetadataSource::Manifest => Ok(release),
+        Some(release) if release.metadata_source == ReleaseMetadataSource::Manifest => release,
         _ => discover_latest_platform_release_for_install(
             release_source,
             Platform::current(),
             config.drh_previews,
-        ),
+        )?,
     };
 
-    match release {
-        Ok(release) => {
-            let preserve_previous = !repair_current && keeps_release_to_restore(config, &release);
-            install_platform_release(
-                ui,
-                install_dir,
-                config,
-                app_shutting_down,
-                release_source,
-                InstallPlatformReleaseRequest {
-                    latest_release: Some(latest_release),
-                    release,
-                    repair_current,
-                    preserve_previous,
-                    blocked_update_version: None,
-                },
-            )
-        }
-        Err(error) => error,
-    }
+    let preserve_previous = !repair_current && keeps_release_to_restore(config, &release);
+    install_platform_release(
+        ui,
+        install_dir,
+        config,
+        app_shutting_down,
+        release_source,
+        InstallPlatformReleaseRequest {
+            latest_release: Some(latest_release),
+            release,
+            repair_current,
+            preserve_previous,
+            blocked_update_version: None,
+        },
+    )
 }
 
 /// Installing `release` keeps the version to restore where it is: the
@@ -2400,7 +2394,7 @@ fn install_platform_release(
     app_shutting_down: &AtomicBool,
     release_source: &ReleaseSource,
     request: InstallPlatformReleaseRequest,
-) -> String {
+) -> Result<String, String> {
     let InstallPlatformReleaseRequest {
         latest_release,
         release,
@@ -2412,10 +2406,10 @@ fn install_platform_release(
     if repair_current
         && rollback_blocked_update_version(config).as_deref() == Some(release.version.as_str())
     {
-        return format!(
+        return Err(format!(
             "Could not repair from cached archive, and update {} is skipped until a newer release is available.",
             release.version
-        );
+        ));
     }
 
     if let Some(latest_release) = latest_release {
@@ -2435,97 +2429,69 @@ fn install_platform_release(
         app_shutting_down,
         format!("Preparing download for {}...", release.version),
     );
-    match download_release_with_progress(ui, install_dir, config, app_shutting_down, &release) {
-        Ok(download) => {
-            log_verified_download(install_dir, &download);
-            let message = "Extracting archive...".to_string();
-            let _ = diagnostics::write(install_dir, diagnostics::LogLevel::Info, &message);
-            report_background_activity(ui, config, app_shutting_down, message);
-            match extract_to_staging(&download, install_dir) {
-                Ok(extracted) => {
-                    let _ = diagnostics::write(
-                        install_dir,
-                        diagnostics::LogLevel::Info,
-                        "Archive extracted.",
-                    );
-                    let message = "Installing files...".to_string();
-                    let _ = diagnostics::write(install_dir, diagnostics::LogLevel::Info, &message);
-                    report_background_activity(ui, config, app_shutting_down, message);
-                    let install_result = if repair_current {
-                        repair_release_from_extracted_archive(
-                            &extracted,
-                            install_dir,
-                            &release,
-                            release_source,
-                        )
-                    } else if preserve_previous {
-                        install_extracted_archive_preserving_previous(
-                            &extracted,
-                            install_dir,
-                            &release,
-                            release_source,
-                            blocked_update_version,
-                        )
-                    } else {
-                        install_extracted_archive_with_blocked_update(
-                            &extracted,
-                            install_dir,
-                            &release,
-                            release_source,
-                            blocked_update_version,
-                        )
-                    };
-                    match install_result {
-                        Ok(installed) => {
-                            match update_download_cache(
-                                install_dir,
-                                &release.asset.name,
-                                config.download_cache_limit,
-                            ) {
-                                Ok(removed) => {
-                                    for archive in removed {
-                                        let _ = diagnostics::write(
-                                            install_dir,
-                                            diagnostics::LogLevel::Info,
-                                            &format!(
-                                                "Removed cached archive {}.",
-                                                archive.display()
-                                            ),
-                                        );
-                                    }
-                                }
-                                Err(error) => {
-                                    let _ = diagnostics::write(
-                                        install_dir,
-                                        diagnostics::LogLevel::Warn,
-                                        &error,
-                                    );
-                                }
-                            }
-                            let message = format!(
-                                "Installed {}. Previous version: {}",
-                                installed.active.version,
-                                installed
-                                    .previous
-                                    .as_ref()
-                                    .map(|previous| previous.version.as_str())
-                                    .unwrap_or("none")
-                            );
-                            let _ = diagnostics::write(
-                                install_dir,
-                                diagnostics::LogLevel::Info,
-                                &message,
-                            );
-                            message
-                        }
-                        Err(error) => error,
-                    }
-                }
-                Err(error) => error,
+    let download =
+        download_release_with_progress(ui, install_dir, config, app_shutting_down, &release)?;
+    log_verified_download(install_dir, &download);
+    let message = "Extracting archive...".to_string();
+    let _ = diagnostics::write(install_dir, diagnostics::LogLevel::Info, &message);
+    report_background_activity(ui, config, app_shutting_down, message);
+    let extracted = extract_to_staging(&download, install_dir)?;
+    let _ = diagnostics::write(
+        install_dir,
+        diagnostics::LogLevel::Info,
+        "Archive extracted.",
+    );
+    let message = "Installing files...".to_string();
+    let _ = diagnostics::write(install_dir, diagnostics::LogLevel::Info, &message);
+    report_background_activity(ui, config, app_shutting_down, message);
+    let installed = if repair_current {
+        repair_release_from_extracted_archive(&extracted, install_dir, &release, release_source)
+    } else if preserve_previous {
+        install_extracted_archive_preserving_previous(
+            &extracted,
+            install_dir,
+            &release,
+            release_source,
+            blocked_update_version,
+        )
+    } else {
+        install_extracted_archive_with_blocked_update(
+            &extracted,
+            install_dir,
+            &release,
+            release_source,
+            blocked_update_version,
+        )
+    }?;
+    match update_download_cache(
+        install_dir,
+        &release.asset.name,
+        config.download_cache_limit,
+    ) {
+        Ok(removed) => {
+            for archive in removed {
+                let _ = diagnostics::write(
+                    install_dir,
+                    diagnostics::LogLevel::Info,
+                    &format!("Removed cached archive {}.", archive.display()),
+                );
             }
         }
-        Err(error) => error,
+        Err(error) => {
+            let _ = diagnostics::write(install_dir, diagnostics::LogLevel::Warn, &error);
+        }
     }
+    let message = format!(
+        "Installed {}. Previous version: {}",
+        installed.active.version,
+        installed
+            .previous
+            .as_ref()
+            .map(|previous| previous.version.as_str())
+            .unwrap_or("none")
+    );
+    let _ = diagnostics::write(install_dir, diagnostics::LogLevel::Info, &message);
+    Ok(message)
 }
 
 fn repair_active_install(
@@ -3108,16 +3074,20 @@ pub(crate) fn log_for_config(config: &LauncherConfig, level: diagnostics::LogLev
     let _ = diagnostics::write(&install_dir, level, message);
 }
 
-fn log_install_failure(install_dir: &Path, message: &str) {
-    if diagnostics::is_operation_error_message(message) {
-        let _ = diagnostics::write(install_dir, diagnostics::LogLevel::Error, message);
+fn log_install_failure(install_dir: &Path, result: &Result<String, String>) {
+    if let Err(error) = result {
+        let _ = diagnostics::write(install_dir, diagnostics::LogLevel::Error, error);
     }
 }
 
-fn finish_install_operation_view(ui: &AppWindow, config: &LauncherConfig, message: &str) {
+fn finish_install_operation_view(
+    ui: &AppWindow,
+    config: &LauncherConfig,
+    result: &Result<String, String>,
+) {
     let installed_launch_options = load_installed_launch_options(config);
     refresh_launch_options_view(ui, config, installed_launch_options.as_ref(), "Save");
-    refresh_home_state(ui, config, home_message_from_status(message));
+    refresh_home_state(ui, config, home_message_from_install(result));
     ui.set_install_action_enabled(true);
     ui.set_update_check_enabled(true);
     ui.set_update_check_text("Check for updates".into());
@@ -3178,10 +3148,13 @@ fn report_download_progress(
     });
 }
 
-fn home_message_from_status(message: &str) -> HomeMessage {
-    if diagnostics::is_operation_error_message(message) {
-        HomeMessage::error(message)
-    } else if let Some(version) = message
+/// A failed install is an error whatever its words are.
+fn home_message_from_install(result: &Result<String, String>) -> HomeMessage {
+    let message = match result {
+        Ok(message) => message,
+        Err(error) => return HomeMessage::error(error),
+    };
+    if let Some(version) = message
         .strip_prefix("Installed ")
         .and_then(|message| message.split_once('.').map(|(version, _)| version))
     {

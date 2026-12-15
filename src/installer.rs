@@ -13,6 +13,13 @@ fn log_install_step(install_dir: &Path, message: &str) {
     let _ = diagnostics::write(install_dir, diagnostics::LogLevel::Info, message);
 }
 
+/// Where a version is kept aside while another takes its place. None of them
+/// outlives the operation, unless it was interrupted or could not delete it.
+const RETIRED_PREVIOUS: &str = ".previous-replaced";
+const PRESERVE_BACKUP: &str = ".preserve-current-backup";
+const REPAIR_BACKUP: &str = ".repair-current-backup";
+const RESTORE_SWAP: &str = ".restore-swap";
+
 enum ReplaceCurrentMode {
     RotatePrevious,
     KeepPrevious { backup_name: &'static str },
@@ -73,7 +80,7 @@ pub fn install_extracted_archive_preserving_previous(
             blocked_update_version,
         },
         ReplaceCurrentMode::KeepPrevious {
-            backup_name: ".preserve-current-backup",
+            backup_name: PRESERVE_BACKUP,
         },
     )
 }
@@ -87,7 +94,7 @@ pub fn restore_previous_version(install_dir: &Path) -> Result<InstalledState, St
     let blocked_update_version = state.active.version.clone();
     let game_dir = paths::game_dir(install_dir);
     let previous_game_dir = paths::previous_game_dir(install_dir);
-    let swap_dir = paths::game_root_dir(install_dir).join(".restore-swap");
+    let swap_dir = paths::game_root_dir(install_dir).join(RESTORE_SWAP);
 
     log_install_step(
         install_dir,
@@ -97,12 +104,7 @@ pub fn restore_previous_version(install_dir: &Path) -> Result<InstalledState, St
         ),
     );
 
-    if swap_dir.exists() {
-        return Err(format!(
-            "Temporary restore directory already exists: {}",
-            swap_dir.display()
-        ));
-    }
+    clear_interrupted_operations(install_dir)?;
 
     let had_current_game_dir = game_dir.exists();
     if had_current_game_dir {
@@ -166,7 +168,7 @@ pub fn repair_active_install_from_extracted_archive(
         install_dir,
         state,
         ReplaceCurrentMode::KeepPrevious {
-            backup_name: ".repair-current-backup",
+            backup_name: REPAIR_BACKUP,
         },
     )
 }
@@ -189,7 +191,7 @@ pub fn repair_release_from_extracted_archive(
             blocked_update_version: None,
         },
         ReplaceCurrentMode::KeepPrevious {
-            backup_name: ".repair-current-backup",
+            backup_name: REPAIR_BACKUP,
         },
     )
 }
@@ -204,17 +206,11 @@ fn replace_current_with_extracted(
     let game_dir = paths::game_dir(install_dir);
     let previous_game_dir = paths::previous_game_dir(install_dir);
     ensure_game_parent(&game_dir)?;
+    clear_interrupted_operations(install_dir)?;
 
     match &mode {
         ReplaceCurrentMode::RotatePrevious => {
-            let retired_previous_dir = paths::game_root_dir(install_dir).join(".previous-replaced");
-            if retired_previous_dir.exists() {
-                return Err(format!(
-                    "Temporary previous install directory already exists: {}",
-                    retired_previous_dir.display()
-                ));
-            }
-
+            let retired_previous_dir = paths::game_root_dir(install_dir).join(RETIRED_PREVIOUS);
             if previous_game_dir.exists() {
                 log_install_step(
                     install_dir,
@@ -265,13 +261,6 @@ fn replace_current_with_extracted(
         }
         ReplaceCurrentMode::KeepPrevious { backup_name } => {
             let backup_game_dir = paths::game_root_dir(install_dir).join(backup_name);
-            if backup_game_dir.exists() {
-                return Err(format!(
-                    "Temporary current install directory already exists: {}",
-                    backup_game_dir.display()
-                ));
-            }
-
             if game_dir.exists() {
                 log_install_step(
                     install_dir,
@@ -318,6 +307,62 @@ fn replace_current_with_extracted(
         ),
     );
     Ok(installed)
+}
+
+/// Clears what an earlier install, repair or restore left aside, which would
+/// stand in the way of every later one. A copy of the current version goes
+/// back to its place when that place is empty; anything else is deleted, at
+/// worst the version to restore.
+fn clear_interrupted_operations(install_dir: &Path) -> Result<(), String> {
+    let game_root = paths::game_root_dir(install_dir);
+    let game_dir = paths::game_dir(install_dir);
+    let previous_game_dir = paths::previous_game_dir(install_dir);
+    let swap_dir = game_root.join(RESTORE_SWAP);
+
+    // A restore stopped halfway: the previous version is in the current one's
+    // place, and the metadata still names them as they were.
+    if swap_dir.exists() && game_dir.exists() && !previous_game_dir.exists() {
+        rename_dir(&game_dir, &previous_game_dir)?;
+    }
+
+    for name in [RESTORE_SWAP, PRESERVE_BACKUP, REPAIR_BACKUP] {
+        let leftover = game_root.join(name);
+        if leftover.exists() && !game_dir.exists() {
+            log_install_step(
+                install_dir,
+                &format!(
+                    "Putting back the current install left at {}.",
+                    leftover.display()
+                ),
+            );
+            rename_dir(&leftover, &game_dir)?;
+        }
+    }
+
+    for name in [
+        RETIRED_PREVIOUS,
+        RESTORE_SWAP,
+        PRESERVE_BACKUP,
+        REPAIR_BACKUP,
+    ] {
+        let leftover = game_root.join(name);
+        if leftover.exists() {
+            log_install_step(
+                install_dir,
+                &format!(
+                    "Removing {}, left by an earlier install.",
+                    leftover.display()
+                ),
+            );
+            fs::remove_dir_all(&leftover).map_err(|error| {
+                format!(
+                    "Could not remove {}, left by an earlier install: {error}. Delete this folder, then try again.",
+                    leftover.display()
+                )
+            })?;
+        }
+    }
+    Ok(())
 }
 
 fn ensure_game_parent(game_dir: &Path) -> Result<(), String> {
@@ -646,6 +691,76 @@ mod tests {
     }
 
     #[test]
+    fn installs_over_what_earlier_operations_left() {
+        let temp = tempdir().unwrap();
+        let install_dir = install_with_versions(temp.path(), "current", "previous");
+        let root = paths::game_root_dir(&install_dir);
+        for name in [
+            RETIRED_PREVIOUS,
+            RESTORE_SWAP,
+            PRESERVE_BACKUP,
+            REPAIR_BACKUP,
+        ] {
+            fs::create_dir_all(root.join(name).join("partly-deleted")).unwrap();
+        }
+
+        let extracted = extracted_game(temp.path(), "new");
+        let installed = install_extracted_archive(
+            &extracted,
+            &install_dir,
+            &test_release("V10"),
+            &ReleaseSource::fixtures(),
+        )
+        .unwrap();
+
+        assert_eq!(installed.active.version, "V10");
+        assert_eq!(installed.previous.unwrap().version, "V9");
+        assert_versions(&install_dir, "new", "current");
+        for name in [
+            RETIRED_PREVIOUS,
+            RESTORE_SWAP,
+            PRESERVE_BACKUP,
+            REPAIR_BACKUP,
+        ] {
+            assert!(!root.join(name).exists(), "{name}");
+        }
+    }
+
+    #[test]
+    fn puts_back_the_current_version_an_interrupted_repair_moved_aside() {
+        for name in [PRESERVE_BACKUP, REPAIR_BACKUP, RESTORE_SWAP] {
+            let temp = tempdir().unwrap();
+            let install_dir = install_with_versions(temp.path(), "current", "previous");
+            let root = paths::game_root_dir(&install_dir);
+            fs::rename(paths::game_dir(&install_dir), root.join(name)).unwrap();
+
+            clear_interrupted_operations(&install_dir).unwrap();
+
+            assert_versions(&install_dir, "current", "previous");
+            assert!(!root.join(name).exists(), "{name}");
+        }
+    }
+
+    #[test]
+    fn undoes_a_restore_stopped_before_the_old_current_became_the_previous() {
+        let temp = tempdir().unwrap();
+        let install_dir = install_with_versions(temp.path(), "current", "previous");
+        let root = paths::game_root_dir(&install_dir);
+        fs::rename(paths::game_dir(&install_dir), root.join(RESTORE_SWAP)).unwrap();
+        fs::rename(
+            paths::previous_game_dir(&install_dir),
+            paths::game_dir(&install_dir),
+        )
+        .unwrap();
+
+        let restored = restore_previous_version(&install_dir).unwrap();
+
+        assert_eq!(restored.active.version, "V7");
+        assert_versions(&install_dir, "previous", "current");
+        assert!(!root.join(RESTORE_SWAP).exists());
+    }
+
+    #[test]
     fn repairs_active_install_without_replacing_previous_version() {
         let temp = tempdir().unwrap();
         let install_dir = temp.path().join("install");
@@ -766,6 +881,40 @@ mod tests {
         create_game_executable(&temp.path().join(legacy_primary_game_executable_name()), "");
 
         assert_eq!(find_extracted_game_dir(temp.path()).unwrap(), temp.path());
+    }
+
+    /// V9 installed and V7 to restore, each game holding its text.
+    fn install_with_versions(temp: &Path, current: &str, previous: &str) -> PathBuf {
+        let install_dir = temp.join("install");
+        for (dir, contents) in [
+            (paths::game_dir(&install_dir), current),
+            (paths::previous_game_dir(&install_dir), previous),
+        ] {
+            fs::create_dir_all(&dir).unwrap();
+            create_game_executable(&dir.join(primary_game_executable_name()), contents);
+        }
+        InstalledState {
+            active: test_installed_release("V9"),
+            previous: Some(test_installed_release("V7")),
+            blocked_update_version: None,
+        }
+        .save(&install_dir)
+        .unwrap();
+        install_dir
+    }
+
+    fn extracted_game(temp: &Path, contents: &str) -> ExtractedArchive {
+        let path = temp.join("extracted");
+        let game = path.join("game");
+        fs::create_dir_all(&game).unwrap();
+        create_game_executable(&game.join(primary_game_executable_name()), contents);
+        ExtractedArchive { path }
+    }
+
+    fn assert_versions(install_dir: &Path, current: &str, previous: &str) {
+        let read = |dir: PathBuf| read_game_executable(&dir.join(primary_game_executable_name()));
+        assert_eq!(read(paths::game_dir(install_dir)), current);
+        assert_eq!(read(paths::previous_game_dir(install_dir)), previous);
     }
 
     fn test_release(version: &str) -> PlatformRelease {

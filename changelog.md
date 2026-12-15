@@ -12,6 +12,8 @@ In each section, what matters to the most players comes first. What only people 
 
 ### Fixed
 
+- An update, a reinstall or a restore is no longer blocked by what an earlier one left behind, interrupted or unable to delete the version it replaced: every try stopped at `Installing files...`.
+- A failed install always says why, on screen and in the log.
 - With previews off, installing an older release over a DRH preview keeps the latest release ready to restore, and removes the preview: the preview took its place. When a preview's release comes out, the release before it also stays the one to restore.
 - Versions shows which versions are installed as soon as one is installed, updated or restored, without Refresh, which asked GitHub for the whole list again.
 - Turning DRH previews on or off offers the version it asks for: after going from a preview to the release, or back, Home said it was skipped until a newer one came out.
