@@ -9,7 +9,8 @@ Install, update, and play DRH easily, with mods and options to customize your ga
 
 ## Installation
 
-Download it for Windows, Linux, or macOS: [latest release](https://github.com/Tutez64/DRH-Launcher/releases/latest).
+Download it for Windows, Linux, or macOS from [drhlauncher.com](https://drhlauncher.com),
+or from the [latest release](https://github.com/Tutez64/DRH-Launcher/releases/latest).
 
 ### Windows
 
