@@ -227,7 +227,7 @@ During install, repair, reinstall, or version install operations, the Home title
 
 The header's line stands in for its `Version: V20` and for an `Options` button by `Play`, which only repeated the sidebar: it reaches the three other pages, and says what they set. It counts the mods Play passes as `--mods-dir` does: the enabled ones, as Mods counts them in its `3 mods, 3 enabled` (the official `api` among them), but none when the arguments name a folder of their own. The frame rate shows when one is chosen rather than `Auto`, the arguments when their mode is not the recommended one or extra arguments are added. It describes the installed game, so it stays whatever the main button reads, `Update` or `Stop` included; while the installed version is unknown, the header reads `Version: unknown` as before. Its words are worked out with Home's state, and again when Home comes back into view, since mods and options change on their pages. Versions may not have its list yet when the version is followed: `wanted-drh-version` holds it until the list has it, and `reveal-drh-version` has the list bring it into view once, with ListView's `ensure-row-visible`, which also reaches rows it has not built. Only once: a list that kept its selection in view would pull the player back to it as they scroll away.
 
-Discord and GitHub links can live in `Settings > About` or another secondary location. They should be easy to find without taking space away from the primary install/play flow.
+Website, Discord and GitHub links can live in `Settings > About` or another secondary location. They should be easy to find without taking space away from the primary install/play flow.
 
 Useful secondary actions:
 
@@ -1042,7 +1042,7 @@ The launcher must not copy, patch, or verify overlay files inside
 `About` should include:
 
 - DRH Launcher version
-- Discord and GitHub project links
+- website, Discord and GitHub project links
 - license information
 - technology credits
 

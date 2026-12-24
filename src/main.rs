@@ -104,6 +104,7 @@ use version_history::{
 
 slint::include_modules!();
 
+const WEBSITE_URL: &str = "https://drhlauncher.com";
 const DISCORD_URL: &str = "https://discord.gg/SSwUQ8fmcb";
 const DRH_GITHUB_URL: &str = concat!(
     "https://github.com/Tutez64/Dungeon-Rampage-Haxe",
@@ -1251,6 +1252,18 @@ fn run(startup_notice: Option<String>, confirm_mods: bool) -> Result<(), slint::
                     )
                 }
             }
+        });
+    }
+
+    {
+        let ui = ui.as_weak();
+        let config = Rc::clone(&config);
+        ui.unwrap().on_open_website_link(move || {
+            let Some(ui) = ui.upgrade() else {
+                return;
+            };
+
+            open_external_link_from_ui(&ui, &config.borrow(), "website", WEBSITE_URL);
         });
     }
 

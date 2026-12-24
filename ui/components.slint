@@ -1231,6 +1231,14 @@ export component LinkButton inherits Rectangle {
                 source: @image-url("icons/github.svg");
                 image-fit: contain;
             }
+
+            if root.icon-kind == 2 : Image {
+                x: (parent.width - self.width) / 2;
+                y: (parent.height - self.height) / 2;
+                height: 24px;
+                source: @image-url("icons/website.svg");
+                image-fit: contain;
+            }
         }
 
         Text {

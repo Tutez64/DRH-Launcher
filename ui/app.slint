@@ -813,6 +813,7 @@ export component AppWindow inherits Window {
     callback open-install-folder();
     callback open-logs-folder();
     callback open-selected-game-log();
+    callback open-website-link();
     callback open-discord-link();
     callback open-drh-github-link();
     callback open-drhl-github-link();
@@ -3237,11 +3238,21 @@ export component AppWindow inherits Window {
 
                                     SettingsCard {
                                         title: "Links";
-                                        description: "Community and source repositories. If you appreciate my work, starring the GitHub repositories helps support the projects.";
+                                        description: "Website, community and source repositories. If you appreciate my work, starring the GitHub repositories helps support the projects.";
 
                                         link-buttons := EqualColumnFlow {
-                                            cell-min-width: max(discord-link.min-width, drh-link.min-width, drhl-link.min-width, ax4-link.min-width);
+                                            cell-min-width: max(website-link.min-width, discord-link.min-width, drh-link.min-width, drhl-link.min-width, ax4-link.min-width);
+                                            max-columns: 5;
                                             spacing: 10px;
+
+                                            website-link := LinkButton {
+                                                width: link-buttons.cell-width;
+                                                text: "Website";
+                                                icon-kind: 2;
+                                                clicked => {
+                                                    root.open-website-link();
+                                                }
+                                            }
 
                                             discord-link := LinkButton {
                                                 width: link-buttons.cell-width;
