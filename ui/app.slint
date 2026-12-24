@@ -681,6 +681,9 @@ export component AppWindow inherits Window {
     in property <string> selected-mod-update-text;
     in property <bool> selected-mod-uninstall-visible: false;
     in property <bool> selected-mod-repository-enabled: false;
+    // Its page on the website, empty when it has none.
+    in property <string> selected-mod-link;
+    property <bool> mod-link-copied: false;
     in property <[MenuEntry]> mod-menu-entries;
     in property <[VersionEntryView]> launcher-version-entries;
     in property <[MarkdownBlockView]> selected-version-changelog-blocks;
@@ -861,6 +864,12 @@ export component AppWindow inherits Window {
     // is bound, as the mod lists' is. `lowest` is the content-y at the end.
     function keep-mod-list-scroll-in-bounds(lowest: length) {
         root.mod-list-scroll = min(0px, max(root.mod-list-scroll, lowest));
+    }
+
+    public function copy-link(link: string) {
+        link-clipboard.text = link;
+        link-clipboard.select-all();
+        link-clipboard.copy();
     }
 
     function open-mod-menu(index: int, x: length, y: length) {
@@ -2510,7 +2519,7 @@ export component AppWindow inherits Window {
                             description: root.selected-mod-description;
                             vertical-stretch: 1;
 
-                            if root.selected-mod-tags.length > 0 : HorizontalLayout {
+                            if root.selected-mod-tags.length > 0 || root.selected-mod-link != "" : HorizontalLayout {
                                 spacing: 6px;
                                 alignment: start;
 
@@ -2521,6 +2530,20 @@ export component AppWindow inherits Window {
                                     }
                                     hide-tooltip => {
                                         root.info-tooltip-visible = false;
+                                    }
+                                }
+
+                                // To the mod's page on the website, to share it.
+                                if root.selected-mod-link != "" : VerticalLayout {
+                                    alignment: center;
+                                    padding-left: root.selected-mod-tags.length > 0 ? 6px : 0px;
+
+                                    HomeLaunchLink {
+                                        text: root.mod-link-copied ? "Link copied" : "Copy link";
+                                        clicked => {
+                                            root.copy-link(root.selected-mod-link);
+                                            root.mod-link-copied = true;
+                                        }
                                     }
                                 }
                             }
@@ -3306,6 +3329,24 @@ export component AppWindow inherits Window {
                     }
                 }
             }
+        }
+    }
+
+    // What a link is copied to the clipboard through.
+    link-clipboard := TextInput {
+        x: 0px;
+        y: 0px;
+        width: 0px;
+        height: 0px;
+        visible: false;
+        read-only: true;
+    }
+
+    reset-mod-link-copied := Timer {
+        interval: 2s;
+        running: root.mod-link-copied;
+        triggered => {
+            root.mod-link-copied = false;
         }
     }
 

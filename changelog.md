@@ -5,6 +5,7 @@ In each section, what matters to the most players comes first. What only people 
 ### Added
 
 - A right click on a mod, in Installed or Catalog, offers what its page does: install, enable or disable, update, uninstall, open its repository or its folder.
+- A mod of the catalog can be shared: `Copy link`, on its page or with a right click, copies the address of its page on the new website.
 - Help, on Home, and Settings > About link to the new website, drhlauncher.com. `Make your own mod` opens its guide.
 
 ### Improved

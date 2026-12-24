@@ -104,6 +104,9 @@ fn saved_sort(tab: usize, key: &str) -> usize {
 
 const MOD_GUIDE_URL: &str = "https://drhlauncher.com/docs/making-a-mod/";
 
+/// The website has a page for each mod of the index, under its id.
+const WEBSITE_MODS_URL: &str = "https://drhlauncher.com/mods/";
+
 #[derive(Default)]
 struct Page {
     index: Option<Index>,
@@ -433,7 +436,7 @@ pub(crate) fn register(
         };
         // The mod the menu was opened on, even if the list changed since.
         let tab = view.tab();
-        view.lock().selected[tab] = Some(id);
+        view.lock().selected[tab] = Some(id.clone());
         match chosen {
             MenuChoice::Open => {
                 ui.set_mod_detail_open(true);
@@ -443,6 +446,10 @@ pub(crate) fn register(
             MenuChoice::Primary => on.primary_action(),
             MenuChoice::Update => ui.invoke_mod_update(),
             MenuChoice::Uninstall => ui.invoke_mod_uninstall(),
+            MenuChoice::CopyLink => {
+                let link = website_page(&view.lock(), &id);
+                ui.invoke_copy_link(link.unwrap_or_default().into());
+            }
             MenuChoice::Repository => ui.invoke_open_mod_repository(),
             MenuChoice::Folder => ui.invoke_open_mod_folder(),
         }
@@ -1532,6 +1539,7 @@ impl View {
         ui.set_selected_mod_update_text(detail.actions.update.into());
         ui.set_selected_mod_uninstall_visible(detail.actions.installed);
         ui.set_selected_mod_repository_enabled(detail.actions.repository);
+        ui.set_selected_mod_link(detail.actions.link.into());
     }
 }
 
@@ -1619,6 +1627,8 @@ struct Actions {
     update: String,
     installed: bool,
     repository: bool,
+    /// Its page on the website, empty when it has none.
+    link: String,
 }
 
 /// An entry of that menu.
@@ -1628,6 +1638,7 @@ enum MenuChoice {
     Primary,
     Update,
     Uninstall,
+    CopyLink,
     Repository,
     Folder,
 }
@@ -1662,6 +1673,10 @@ fn menu(actions: &Actions, busy: bool) -> Vec<(MenuChoice, MenuEntry)> {
         menu.push(entry(MenuChoice::Uninstall, "Uninstall", !busy, false));
     }
     let mut apart = true;
+    if !actions.link.is_empty() {
+        menu.push(entry(MenuChoice::CopyLink, "Copy link", true, apart));
+        apart = false;
+    }
     if actions.repository {
         menu.push(entry(MenuChoice::Repository, "Repository", true, apart));
         apart = false;
@@ -1702,7 +1717,17 @@ fn actions(page: &Page, id: &str) -> Actions {
         update,
         installed: installed.is_some(),
         repository: repository_of(page, id).is_some(),
+        link: website_page(page, id).unwrap_or_default(),
     }
+}
+
+/// The mod's page on the website, to share: only for a mod of the index, and
+/// not for one installed from elsewhere, which may be another under its id.
+fn website_page(page: &Page, id: &str) -> Option<String> {
+    let installed = page.mods.iter().find(|m| m.id == id);
+    let elsewhere = installed.is_some_and(|m| m.origin != Some(Origin::Index));
+    let listed = !page.index.as_ref()?.versions(id).is_empty();
+    (listed && !elsewhere).then(|| format!("{WEBSITE_MODS_URL}{id}/"))
 }
 
 /// Something that may keep a mod from working: a short label for its tag,
@@ -3182,6 +3207,7 @@ mod tests {
         let uninstall = (MenuChoice::Uninstall, "Uninstall".to_string());
         let repository = (MenuChoice::Repository, "Repository".to_string());
         let folder = (MenuChoice::Folder, "Open this mod's folder".to_string());
+        let link = (MenuChoice::CopyLink, "Copy link".to_string());
         assert_eq!(
             shown("lib"),
             [
@@ -3189,6 +3215,7 @@ mod tests {
                 (MenuChoice::Primary, "Disable".to_string()),
                 (MenuChoice::Update, "Update to 0.1.2".to_string()),
                 uninstall.clone(),
+                link.clone(),
                 repository.clone(),
                 folder.clone(),
             ]
@@ -3207,6 +3234,7 @@ mod tests {
             [
                 open,
                 (MenuChoice::Primary, "Install".to_string()),
+                link,
                 repository,
             ]
         );
@@ -3224,8 +3252,36 @@ mod tests {
             .collect();
         assert_eq!(
             on,
-            [MenuChoice::Open, MenuChoice::Repository, MenuChoice::Folder]
+            [
+                MenuChoice::Open,
+                MenuChoice::CopyLink,
+                MenuChoice::Repository,
+                MenuChoice::Folder
+            ]
         );
+    }
+
+    #[test]
+    fn links_to_the_website_for_the_mods_it_has() {
+        let mut withdrawn = entry("gone", "1.0.0");
+        withdrawn.yanked = Some("broken".to_string());
+        let mut copied = installed("copied", "1.0.0", &[]);
+        copied.origin = None;
+        let page = Page {
+            index: Some(Index {
+                entries: vec![entry("lib", "0.1.0"), entry("copied", "1.0.0"), withdrawn],
+            }),
+            mods: vec![copied, installed("unlisted", "1.0.0", &[])],
+            ..Page::default()
+        };
+        assert_eq!(
+            website_page(&page, "lib").as_deref(),
+            Some("https://drhlauncher.com/mods/lib/")
+        );
+        for id in ["copied", "gone", "unlisted"] {
+            assert_eq!(website_page(&page, id), None, "{id}");
+        }
+        assert_eq!(website_page(&Page::default(), "lib"), None);
     }
 
     #[test]

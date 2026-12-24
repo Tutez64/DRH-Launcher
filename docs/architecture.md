@@ -928,6 +928,10 @@ store.
   meanwhile, and runs what its page's button does, with the same
   confirmations. The labels and buttons over the card or row take the
   pointer, so each passes a right click on (`menu-requested`)
+- copy the link of an index mod's page on the website
+  (`https://drhlauncher.com/mods/<id>/`), from its page or its menu. A mod
+  installed from elsewhere has none, even under an id of the index: it may
+  be another
 - open the mods folder. **More mods** links to Discord to share a mod
   idea and to the website's copy of the game repository's
   `docs/making-a-mod.md`, then, set apart, installs from a local zip or from a GitHub repository link. A mod installed either
