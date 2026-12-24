@@ -1642,6 +1642,16 @@ export component AppWindow inherits Window {
 
                                 GitHubButton {
                                     horizontal-stretch: 1;
+                                    text: "Website";
+                                    icon: @image-url("icons/website.svg");
+                                    clicked => {
+                                        root.help-menu-open = false;
+                                        root.open-website-link();
+                                    }
+                                }
+
+                                GitHubButton {
+                                    horizontal-stretch: 1;
                                     text: "DRH GitHub";
                                     clicked => {
                                         root.help-menu-open = false;

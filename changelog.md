@@ -5,7 +5,7 @@ In each section, what matters to the most players comes first. What only people 
 ### Added
 
 - A right click on a mod, in Installed or Catalog, offers what its page does: install, enable or disable, update, uninstall, open its repository or its folder.
-- Settings > About links to the new website, drhlauncher.com.
+- Help, on Home, and Settings > About link to the new website, drhlauncher.com. `Make your own mod` opens its guide.
 
 ### Improved
 

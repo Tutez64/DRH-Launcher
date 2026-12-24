@@ -102,11 +102,7 @@ fn saved_sort(tab: usize, key: &str) -> usize {
         .unwrap_or(0)
 }
 
-const MOD_GUIDE_URL: &str = concat!(
-    "https://github.com/Tutez64/Dungeon-Rampage-Haxe/blob/master/docs/making-a-mod.md",
-    "?utm_source=drh_launcher&utm_medium=mods_page",
-    "&utm_campaign=project_links&utm_content=making_a_mod",
-);
+const MOD_GUIDE_URL: &str = "https://drhlauncher.com/docs/making-a-mod/";
 
 #[derive(Default)]
 struct Page {

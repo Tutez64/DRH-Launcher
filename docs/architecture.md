@@ -929,8 +929,8 @@ store.
   confirmations. The labels and buttons over the card or row take the
   pointer, so each passes a right click on (`menu-requested`)
 - open the mods folder. **More mods** links to Discord to share a mod
-  idea and to the game repository's `docs/making-a-mod.md`, then, set
-  apart, installs from a local zip or from a GitHub repository link. A mod installed either
+  idea and to the website's copy of the game repository's
+  `docs/making-a-mod.md`, then, set apart, installs from a local zip or from a GitHub repository link. A mod installed either
   way is not index-reviewed: labeled so, and installing it always asks
   first, saying so, and what it replaces. Its dependencies come from the
   index. A zip holds its `mod.json` at its root or in its only folder (a

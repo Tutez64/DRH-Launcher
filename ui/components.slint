@@ -764,6 +764,7 @@ export component HomePlayerCount inherits Rectangle {
 
 export component GitHubButton inherits Rectangle {
     in property <string> text;
+    in property <image> icon: @image-url("icons/github.svg");
     callback clicked();
 
     min-width: 112px;
@@ -791,7 +792,7 @@ export component GitHubButton inherits Rectangle {
                 x: (parent.width - self.width) / 2;
                 y: (parent.height - self.height) / 2;
                 height: 24px;
-                source: @image-url("icons/github.svg");
+                source: root.icon;
                 image-fit: contain;
             }
         }
