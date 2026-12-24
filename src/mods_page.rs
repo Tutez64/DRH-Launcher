@@ -27,8 +27,8 @@ use crate::mods::repository;
 use crate::mods::resolve::offered;
 use crate::mods::version::{Version, parse_tags, tag_number};
 use crate::{
-    AppWindow, ModCardView, ModTagKind, ModTagView, NavBadgeKind, StatusKind, atomic_file,
-    log_for_config, paths,
+    AppWindow, MenuEntry, ModCardView, ModTagKind, ModTagView, NavBadgeKind, StatusKind,
+    atomic_file, log_for_config, paths,
 };
 
 /// The `api` the launcher builds on: shown without a `uses` label or warning.
@@ -130,6 +130,8 @@ struct Page {
     /// The mods disabled while it did: still listed until the list is left,
     /// for a row not to vanish under the click that disables it.
     kept: BTreeSet<String>,
+    /// The mod the right-click menu is open on, and what its entries do.
+    menu: Option<(String, Vec<MenuChoice>)>,
     detail_open: [bool; 2],
     list_scroll: [f32; 2],
     detail_scroll: [f32; 2],
@@ -402,6 +404,51 @@ pub(crate) fn register(
                 ui.set_mod_detail_scroll(0.0);
             }
             view.render();
+        }
+    });
+
+    let on = context.clone();
+    ui.on_fill_mod_menu(move |row| {
+        let view = on.view();
+        let Some(ui) = view.ui.upgrade() else {
+            return;
+        };
+        let mut page = view.lock();
+        let id = usize::try_from(row)
+            .ok()
+            .and_then(|row| page.rows.get(row).cloned());
+        let entries = id
+            .as_deref()
+            .map(|id| menu(&actions(&page, id), ui.get_mods_busy()))
+            .unwrap_or_default();
+        let (does, shown): (Vec<_>, Vec<_>) = entries.into_iter().unzip();
+        page.menu = id.map(|id| (id, does));
+        ui.set_mod_menu_entries(ModelRc::new(VecModel::from(shown)));
+    });
+
+    let on = context.clone();
+    ui.on_mod_menu_chosen(move |index| {
+        let view = on.view();
+        let (Some(ui), Some((id, does))) = (view.ui.upgrade(), view.lock().menu.take()) else {
+            return;
+        };
+        let Some(chosen) = usize::try_from(index).ok().and_then(|at| does.get(at)) else {
+            return;
+        };
+        // The mod the menu was opened on, even if the list changed since.
+        let tab = view.tab();
+        view.lock().selected[tab] = Some(id);
+        match chosen {
+            MenuChoice::Open => {
+                ui.set_mod_detail_open(true);
+                ui.set_mod_detail_scroll(0.0);
+                view.render();
+            }
+            MenuChoice::Primary => on.primary_action(),
+            MenuChoice::Update => ui.invoke_mod_update(),
+            MenuChoice::Uninstall => ui.invoke_mod_uninstall(),
+            MenuChoice::Repository => ui.invoke_open_mod_repository(),
+            MenuChoice::Folder => ui.invoke_open_mod_folder(),
         }
     });
 
@@ -1479,16 +1526,16 @@ impl View {
         ui.set_selected_mod_author(detail.author.into());
         ui.set_selected_mod_stats(detail.stats.into());
         ui.set_selected_mod_owner(detail.owner.into());
-        ui.set_selected_mod_folder_visible(detail.installed);
+        ui.set_selected_mod_folder_visible(detail.actions.installed);
         ui.set_selected_mod_tags(ModelRc::new(VecModel::from(detail.tags)));
         ui.set_selected_mod_blocks(ModelRc::new(VecModel::from(markdown_document(
             &detail.long_description,
         ))));
-        ui.set_selected_mod_primary_text(detail.primary.into());
-        ui.set_selected_mod_primary_enabled(detail.primary_enabled);
-        ui.set_selected_mod_update_text(detail.update.into());
-        ui.set_selected_mod_uninstall_visible(detail.installed);
-        ui.set_selected_mod_repository_enabled(detail.repository);
+        ui.set_selected_mod_primary_text(detail.actions.primary.into());
+        ui.set_selected_mod_primary_enabled(detail.actions.primary_enabled);
+        ui.set_selected_mod_update_text(detail.actions.update.into());
+        ui.set_selected_mod_uninstall_visible(detail.actions.installed);
+        ui.set_selected_mod_repository_enabled(detail.actions.repository);
     }
 }
 
@@ -1502,11 +1549,7 @@ struct Detail {
     stats: String,
     tags: Vec<ModTagView>,
     long_description: String,
-    primary: String,
-    primary_enabled: bool,
-    update: String,
-    installed: bool,
-    repository: bool,
+    actions: Actions,
 }
 
 /// A mod's page, the same from either tab: the installed version, which is
@@ -1514,10 +1557,8 @@ struct Detail {
 fn detail(page: &Page, id: &str, tag: Option<u32>) -> Detail {
     let installed = page.mods.iter().find(|m| m.id == id);
     let indexed = offered_entry(page, id);
-    let enabled = page.enabled.iter().any(|known| known == id);
     let mut detail = Detail {
-        installed: installed.is_some(),
-        repository: repository_of(page, id).is_some(),
+        actions: actions(page, id),
         ..Detail::default()
     };
 
@@ -1570,28 +1611,102 @@ fn detail(page: &Page, id: &str, tag: Option<u32>) -> Detail {
         (None, None) => String::new(),
     };
 
-    match installed {
-        None => {
-            detail.primary = "Install".to_string();
-            detail.primary_enabled = indexed.is_some();
-        }
-        Some(m) => {
-            detail.primary = if enabled { "Disable" } else { "Enable" }.to_string();
-            detail.primary_enabled = true;
-            detail.update = update_for(page, m)
-                .map(|entry| format!("Update to {}", entry.version))
-                .unwrap_or_default();
-        }
+    detail
+}
+
+/// What can be done with a mod, on its page and in the menu of its card or
+/// row.
+#[derive(Default)]
+struct Actions {
+    primary: String,
+    primary_enabled: bool,
+    update: String,
+    installed: bool,
+    repository: bool,
+}
+
+/// An entry of that menu.
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum MenuChoice {
+    Open,
+    Primary,
+    Update,
+    Uninstall,
+    Repository,
+    Folder,
+}
+
+/// The menu for those actions, those that change the mod off while the page
+/// is `busy`.
+fn menu(actions: &Actions, busy: bool) -> Vec<(MenuChoice, MenuEntry)> {
+    let entry = |choice, text: &str, enabled, apart| {
+        let text = text.into();
+        (
+            choice,
+            MenuEntry {
+                text,
+                enabled,
+                apart,
+            },
+        )
+    };
+    let mut menu = vec![
+        entry(MenuChoice::Open, "Open", true, false),
+        entry(
+            MenuChoice::Primary,
+            &actions.primary,
+            actions.primary_enabled && !busy,
+            true,
+        ),
+    ];
+    if !actions.update.is_empty() {
+        menu.push(entry(MenuChoice::Update, &actions.update, !busy, false));
+    }
+    if actions.installed {
+        menu.push(entry(MenuChoice::Uninstall, "Uninstall", !busy, false));
+    }
+    let mut apart = true;
+    if actions.repository {
+        menu.push(entry(MenuChoice::Repository, "Repository", true, apart));
+        apart = false;
+    }
+    if actions.installed {
+        menu.push(entry(
+            MenuChoice::Folder,
+            "Open this mod's folder",
+            true,
+            apart,
+        ));
+    }
+    menu
+}
+
+/// What can be done with the mod now.
+fn actions(page: &Page, id: &str) -> Actions {
+    let installed = page.mods.iter().find(|m| m.id == id);
+    let (mut primary, mut update) = ("Install".to_string(), String::new());
+    if let Some(m) = installed {
+        let enabled = page.enabled.iter().any(|known| known == id);
+        primary = if enabled { "Disable" } else { "Enable" }.to_string();
+        update = update_for(page, m)
+            .map(|entry| format!("Update to {}", entry.version))
+            .unwrap_or_default();
     }
     // What runs on it shows on the button that started it.
     if let Some((_, doing)) = page.working.as_ref().filter(|(working, _)| working == id) {
         if *doing == "Updating..." {
-            detail.update = doing.to_string();
+            update = doing.to_string();
         } else {
-            detail.primary = doing.to_string();
+            primary = doing.to_string();
         }
     }
-    detail
+    Actions {
+        primary,
+        primary_enabled: installed.is_some() || offered_entry(page, id).is_some(),
+        update,
+        installed: installed.is_some(),
+        repository: repository_of(page, id).is_some(),
+    }
 }
 
 /// Something that may keep a mod from working: a short label for its tag,
@@ -3041,6 +3156,83 @@ mod tests {
     }
 
     #[test]
+    fn offers_in_a_mods_menu_what_its_page_does() {
+        let page = Page {
+            index: Some(Index {
+                entries: vec![
+                    entry("lib", "0.1.0"),
+                    entry("lib", "0.1.2"),
+                    entry("new", "1.0.0"),
+                ],
+            }),
+            mods: vec![installed("lib", "0.1.0", &[]), {
+                let mut copied = installed("copied", "1.0.0", &[]);
+                copied.origin = None;
+                copied
+            }],
+            enabled: vec!["lib".to_string()],
+            ..Page::default()
+        };
+        let shown = |id| {
+            menu(&actions(&page, id), false)
+                .into_iter()
+                .map(|(choice, entry)| {
+                    assert!(entry.enabled);
+                    (choice, entry.text.to_string())
+                })
+                .collect::<Vec<_>>()
+        };
+        let open = (MenuChoice::Open, "Open".to_string());
+        let uninstall = (MenuChoice::Uninstall, "Uninstall".to_string());
+        let repository = (MenuChoice::Repository, "Repository".to_string());
+        let folder = (MenuChoice::Folder, "Open this mod's folder".to_string());
+        assert_eq!(
+            shown("lib"),
+            [
+                open.clone(),
+                (MenuChoice::Primary, "Disable".to_string()),
+                (MenuChoice::Update, "Update to 0.1.2".to_string()),
+                uninstall.clone(),
+                repository.clone(),
+                folder.clone(),
+            ]
+        );
+        assert_eq!(
+            shown("copied"),
+            [
+                open.clone(),
+                (MenuChoice::Primary, "Enable".to_string()),
+                uninstall,
+                folder,
+            ]
+        );
+        assert_eq!(
+            shown("new"),
+            [
+                open,
+                (MenuChoice::Primary, "Install".to_string()),
+                repository,
+            ]
+        );
+
+        let page = Page {
+            working: Some(("lib".to_string(), "Updating...")),
+            ..page
+        };
+        let busy = menu(&actions(&page, "lib"), true);
+        assert_eq!(busy[2].1.text, "Updating...");
+        let on: Vec<_> = busy
+            .iter()
+            .filter(|(_, entry)| entry.enabled)
+            .map(|(choice, _)| *choice)
+            .collect();
+        assert_eq!(
+            on,
+            [MenuChoice::Open, MenuChoice::Repository, MenuChoice::Folder]
+        );
+    }
+
+    #[test]
     fn sorts_the_installed_mods_with_problems_first() {
         let dated = |id: &str, day: &str| Entry {
             published: Some(format!("2026-{day}T00:00:00Z")),
@@ -3802,9 +3994,9 @@ mod tests {
         };
         let shown = detail(&page, "mine", None);
         assert_eq!(shown.title, "mine  1.0.0");
-        assert_eq!(shown.primary, "Disable");
-        assert_eq!(shown.update, "Update to 1.1.0");
-        assert!(shown.installed);
+        assert_eq!(shown.actions.primary, "Disable");
+        assert_eq!(shown.actions.update, "Update to 1.1.0");
+        assert!(shown.actions.installed);
     }
 
     fn reported(ready: bool, drh: &str) -> LastRun {

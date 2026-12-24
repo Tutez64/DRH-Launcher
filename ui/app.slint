@@ -22,6 +22,8 @@ import {
     LinkButton,
     MarkdownBlock,
     ModAuthor,
+    ContextMenu,
+    MenuEntry,
     ModCard,
     ModRow,
     ModTag,
@@ -278,301 +280,303 @@ component LogViewer inherits Rectangle {
         read-only: true;
     }
 
-    ContextMenuArea {
-        width: 100%;
-        height: 100%;
+    log-menu := ContextMenu {
+        x: 0px;
+        y: 0px;
+        entries: [
+            { text: "Copy", enabled: root.lines.length > 0, apart: false },
+            { text: "Select all", enabled: root.lines.length > 0, apart: false },
+        ];
+        chosen(index) => {
+            if (index == 0) {
+                root.copy-current-selection();
+            } else {
+                root.select-all-text();
+            }
+        }
+    }
 
-        Menu {
-            MenuItem {
-                title: "Copy";
-                enabled: root.lines.length > 0;
-                activated => {
+    log-focus := FocusScope {
+        key-pressed(event) => {
+            if ((event.modifiers.control || event.modifiers.meta) && event.text == "c") {
+                if (root.has-selection) {
                     root.copy-current-selection();
+                }
+                return accept;
+            }
+            if ((event.modifiers.control || event.modifiers.meta) && event.text == "a") {
+                root.select-all-text();
+                return accept;
+            }
+            // The keyboard's menu key, and Windows' other way to it.
+            if (event.text == Key.Menu || (event.modifiers.shift && event.text == Key.F10)) {
+                log-menu.show(log-pane.absolute-position.x + 12px, log-pane.absolute-position.y + 12px);
+                return accept;
+            }
+            if (event.text == Key.Escape) {
+                if (root.display-settings-open) {
+                    root.display-settings-open = false;
+                    return accept;
+                }
+                root.clear-selection();
+                return accept;
+            }
+            return reject;
+        }
+
+        VerticalLayout {
+            width: 100%;
+            height: 100%;
+            padding: 12px;
+            spacing: 8px;
+
+            HorizontalLayout {
+                spacing: 8px;
+
+                Text {
+                    text: root.title;
+                    color: Theme.text-secondary;
+                    font-size: Theme.text-size(12px);
+                    font-weight: 700;
+                    overflow: elide;
+                    horizontal-stretch: 1;
+                    min-width: 0px;
+                    vertical-alignment: center;
+                }
+
+                if root.show-display-settings : display-settings-button := Rectangle {
+                    width: 28px;
+                    height: 28px;
+                    border-radius: 6px;
+                    border-width: 1px;
+                    border-color: root.display-settings-open || settings-touch.has-hover ? Theme.accent-warm : Theme.border-accent-muted;
+                    background: root.display-settings-open ? Theme.surface-selected : settings-touch.pressed ? Theme.surface-pressed : settings-touch.has-hover ? Theme.surface-accent : Theme.surface-raised;
+                    animate background, border-color { duration: Theme.motion-fast; }
+
+                    Image {
+                        x: (parent.width - self.width) / 2;
+                        y: (parent.height - self.height) / 2;
+                        width: 16px;
+                        height: 16px;
+                        source: @image-url("icons/settings.svg");
+                        image-fit: contain;
+                    }
+
+                    settings-touch := TouchArea {
+                        clicked => {
+                            root.display-settings-open = !root.display-settings-open;
+                        }
+                    }
                 }
             }
 
-            MenuItem {
-                title: "Select All";
-                enabled: root.lines.length > 0;
-                activated => {
-                    root.select-all-text();
+            log-pane := Rectangle {
+                min-width: 0px;
+                vertical-stretch: 1;
+                clip: true;
+
+                log-list := ListView {
+                    width: 100%;
+                    height: 100%;
+                    opacity: root.reported-wrap-columns > 0 && !root.restoring-position ? 1 : 0;
+
+                    for line[index] in root.lines: Rectangle {
+                        height: root.line-height;
+                        clip: true;
+
+                        Rectangle {
+                            x: root.line-sel-x(index);
+                            width: root.line-sel-width(index, parent.width);
+                            height: parent.height;
+                            background: #8a3a2e99;
+                            visible: root.line-has-selection(index);
+                        }
+
+                        Text {
+                            width: parent.width;
+                            height: parent.height;
+                            text: line.text;
+                            font-family: "Hack";
+                            font-size: 13px;
+                            color: line.color;
+                            vertical-alignment: center;
+                        }
+                    }
+                }
+
+                log-pointer := TouchArea {
+                    x: 0px;
+                    width: max(0px, parent.width - 14px);
+                    height: 100%;
+                    mouse-cursor: text;
+
+                    pointer-event(event) => {
+                        if (event.kind == PointerEventKind.cancel) {
+                            root.selecting = false;
+                            return;
+                        }
+                        if (event.kind == PointerEventKind.down && event.button == PointerEventButton.right) {
+                            log-focus.focus();
+                            log-menu.show(self.absolute-position.x + self.mouse-x, self.absolute-position.y + self.mouse-y);
+                        }
+                        if (event.kind == PointerEventKind.down && event.button == PointerEventButton.left) {
+                            log-focus.focus();
+                            root.pointer-x = self.mouse-x;
+                            root.pointer-y = self.mouse-y;
+                            root.selecting = true;
+                            if (!event.modifiers.shift) {
+                                let line = root.line-at-y(self.mouse-y);
+                                root.sel-anchor-line = line;
+                                root.sel-anchor-col = root.col-at(self.mouse-x, line);
+                            }
+                            root.apply-pointer-selection();
+                        }
+                        if (event.kind == PointerEventKind.up && event.button == PointerEventButton.left) {
+                            root.selecting = false;
+                        }
+                    }
+                    moved => {
+                        root.pointer-x = self.mouse-x;
+                        root.pointer-y = self.mouse-y;
+                        if (root.selecting) {
+                            root.apply-pointer-selection();
+                        }
+                    }
+                    double-clicked => {
+                        let line = root.line-at-y(self.mouse-y);
+                        root.sel-anchor-line = line;
+                        root.sel-anchor-col = 0;
+                        root.sel-cursor-line = line;
+                        root.sel-cursor-col = root.line-length(line);
+                        log-focus.focus();
+                    }
+                    scroll-event(event) => {
+                        if (root.selecting) {
+                            log-list.content-y = min(0px, max(root.end-content-y, log-list.content-y + event.delta-y));
+                            root.apply-pointer-selection();
+                            return accept;
+                        }
+                        return reject;
+                    }
+                }
+
+                select-auto-scroll := Timer {
+                    interval: 16ms;
+                    running: root.selecting;
+
+                    triggered => {
+                        if (root.pointer-y < 0px) {
+                            let step = max(4px, min(72px, -root.pointer-y / 3));
+                            log-list.content-y = min(0px, log-list.content-y + step);
+                        } else if (root.pointer-y > log-list.visible-height) {
+                            let step = max(4px, min(72px, (root.pointer-y - log-list.visible-height) / 3));
+                            log-list.content-y = max(root.end-content-y, log-list.content-y - step);
+                        }
+                        root.apply-pointer-selection();
+                    }
+                }
+            }
+
+            if root.meta != "" : Text {
+                text: root.meta;
+                color: Theme.text-support;
+                font-size: Theme.text-size(12px);
+                font-weight: 600;
+            }
+
+            restore-scroll-position := Timer {
+                interval: 16ms;
+                running: root.restoring-position;
+
+                triggered => {
+                    if (log-list.visible-width <= 0px || log-list.visible-height <= 0px) {
+                        root.stable-restore-ticks += 1;
+                        if (root.stable-restore-ticks >= 15) {
+                            root.restoring-position = false;
+                        }
+                        return;
+                    }
+
+                    let target = root.saved-position-known
+                        ? root.saved-at-end ? root.end-content-y : root.saved-content-y
+                        : root.default-scroll-to-end ? root.end-content-y : 0px;
+                    log-list.content-y = target;
+
+                    if (target == root.last-restore-target && log-list.content-y == target) {
+                        root.stable-restore-ticks += 1;
+                    } else {
+                        root.last-restore-target = target;
+                        root.stable-restore-ticks = 0;
+                    }
+
+                    if (root.stable-restore-ticks >= 3) {
+                        root.restoring-position = false;
+                        root.content-position-changed(log-list.content-y, root.at-end);
+                    }
+                }
+            }
+
+            report-wrap-columns := Timer {
+                interval: 100ms;
+
+                triggered => {
+                    let character-width-px = character-measurement.preferred-width / 64px;
+                    if (character-width-px > 0) {
+                        let columns = max(
+                            20,
+                            floor(log-list.visible-width / 1px / character-width-px),
+                        );
+                        if (columns != root.reported-wrap-columns) {
+                            root.reported-wrap-columns = columns;
+                            root.wrap-columns-measured(root.reported-wrap-columns);
+                        }
+                    }
                 }
             }
         }
 
-        log-focus := FocusScope {
-            key-pressed(event) => {
-                if ((event.modifiers.control || event.modifiers.meta) && event.text == "c") {
-                    if (root.has-selection) {
-                        root.copy-current-selection();
-                    }
-                    return accept;
-                }
-                if ((event.modifiers.control || event.modifiers.meta) && event.text == "a") {
-                    root.select-all-text();
-                    return accept;
-                }
-                if (event.text == Key.Escape) {
-                    if (root.display-settings-open) {
-                        root.display-settings-open = false;
-                        return accept;
-                    }
-                    root.clear-selection();
-                    return accept;
-                }
-                return reject;
+        if root.display-settings-open : TouchArea {
+            z: 5;
+            x: 0px;
+            y: 0px;
+            clicked => {
+                root.display-settings-open = false;
             }
+        }
 
-            VerticalLayout {
-                width: 100%;
-                height: 100%;
+        if root.display-settings-open : Appear {
+            z: 10;
+            x: max(12px, parent.width - self.width - 12px);
+            y: 44px;
+            width: min(320px, parent.width - 24px);
+            height: display-settings-content.preferred-height;
+            border-radius: 7px;
+            border-width: 1px;
+            border-color: Theme.border-accent-muted;
+            background: Theme.surface-raised;
+            drop-shadow-blur: 12px;
+            drop-shadow-offset-y: 4px;
+            drop-shadow-color: Theme.shadow-strong;
+
+            TouchArea {}
+
+            display-settings-content := VerticalLayout {
                 padding: 12px;
                 spacing: 8px;
 
-                HorizontalLayout {
-                    spacing: 8px;
-
-                    Text {
-                        text: root.title;
-                        color: Theme.text-secondary;
-                        font-size: Theme.text-size(12px);
-                        font-weight: 700;
-                        overflow: elide;
-                        horizontal-stretch: 1;
-                        min-width: 0px;
-                        vertical-alignment: center;
-                    }
-
-                    if root.show-display-settings : display-settings-button := Rectangle {
-                        width: 28px;
-                        height: 28px;
-                        border-radius: 6px;
-                        border-width: 1px;
-                        border-color: root.display-settings-open || settings-touch.has-hover ? Theme.accent-warm : Theme.border-accent-muted;
-                        background: root.display-settings-open ? Theme.surface-selected : settings-touch.pressed ? Theme.surface-pressed : settings-touch.has-hover ? Theme.surface-accent : Theme.surface-raised;
-                        animate background, border-color { duration: Theme.motion-fast; }
-
-                        Image {
-                            x: (parent.width - self.width) / 2;
-                            y: (parent.height - self.height) / 2;
-                            width: 16px;
-                            height: 16px;
-                            source: @image-url("icons/settings.svg");
-                            image-fit: contain;
-                        }
-
-                        settings-touch := TouchArea {
-                            clicked => {
-                                root.display-settings-open = !root.display-settings-open;
-                            }
-                        }
+                CompactCheck {
+                    text: "Hide Haxe warnings";
+                    checked: root.hide-haxe-iteratee-log-lines;
+                    toggled(checked) => {
+                        root.set-hide-haxe-iteratee-log-lines(checked);
                     }
                 }
 
-                log-pane := Rectangle {
-                    min-width: 0px;
-                    vertical-stretch: 1;
-                    clip: true;
-
-                    log-list := ListView {
-                        width: 100%;
-                        height: 100%;
-                        opacity: root.reported-wrap-columns > 0 && !root.restoring-position ? 1 : 0;
-
-                        for line[index] in root.lines: Rectangle {
-                            height: root.line-height;
-                            clip: true;
-
-                            Rectangle {
-                                x: root.line-sel-x(index);
-                                width: root.line-sel-width(index, parent.width);
-                                height: parent.height;
-                                background: #8a3a2e99;
-                                visible: root.line-has-selection(index);
-                            }
-
-                            Text {
-                                width: parent.width;
-                                height: parent.height;
-                                text: line.text;
-                                font-family: "Hack";
-                                font-size: 13px;
-                                color: line.color;
-                                vertical-alignment: center;
-                            }
-                        }
-                    }
-
-                    log-pointer := TouchArea {
-                        x: 0px;
-                        width: max(0px, parent.width - 14px);
-                        height: 100%;
-                        mouse-cursor: text;
-
-                        pointer-event(event) => {
-                            if (event.kind == PointerEventKind.cancel) {
-                                root.selecting = false;
-                                return;
-                            }
-                            if (event.kind == PointerEventKind.down && event.button == PointerEventButton.left) {
-                                log-focus.focus();
-                                root.pointer-x = self.mouse-x;
-                                root.pointer-y = self.mouse-y;
-                                root.selecting = true;
-                                if (!event.modifiers.shift) {
-                                    let line = root.line-at-y(self.mouse-y);
-                                    root.sel-anchor-line = line;
-                                    root.sel-anchor-col = root.col-at(self.mouse-x, line);
-                                }
-                                root.apply-pointer-selection();
-                            }
-                            if (event.kind == PointerEventKind.up && event.button == PointerEventButton.left) {
-                                root.selecting = false;
-                            }
-                        }
-                        moved => {
-                            root.pointer-x = self.mouse-x;
-                            root.pointer-y = self.mouse-y;
-                            if (root.selecting) {
-                                root.apply-pointer-selection();
-                            }
-                        }
-                        double-clicked => {
-                            let line = root.line-at-y(self.mouse-y);
-                            root.sel-anchor-line = line;
-                            root.sel-anchor-col = 0;
-                            root.sel-cursor-line = line;
-                            root.sel-cursor-col = root.line-length(line);
-                            log-focus.focus();
-                        }
-                        scroll-event(event) => {
-                            if (root.selecting) {
-                                log-list.content-y = min(0px, max(root.end-content-y, log-list.content-y + event.delta-y));
-                                root.apply-pointer-selection();
-                                return accept;
-                            }
-                            return reject;
-                        }
-                    }
-
-                    select-auto-scroll := Timer {
-                        interval: 16ms;
-                        running: root.selecting;
-
-                        triggered => {
-                            if (root.pointer-y < 0px) {
-                                let step = max(4px, min(72px, -root.pointer-y / 3));
-                                log-list.content-y = min(0px, log-list.content-y + step);
-                            } else if (root.pointer-y > log-list.visible-height) {
-                                let step = max(4px, min(72px, (root.pointer-y - log-list.visible-height) / 3));
-                                log-list.content-y = max(root.end-content-y, log-list.content-y - step);
-                            }
-                            root.apply-pointer-selection();
-                        }
-                    }
-                }
-
-                if root.meta != "" : Text {
-                    text: root.meta;
-                    color: Theme.text-support;
+                Text {
+                    text: "DRH prints a Haxe iteratee FIXME thousands of times per session. Hidden here by default. The log file is unchanged; Open selected file still shows the raw output.";
+                    color: Theme.text-muted;
                     font-size: Theme.text-size(12px);
-                    font-weight: 600;
-                }
-
-                restore-scroll-position := Timer {
-                    interval: 16ms;
-                    running: root.restoring-position;
-
-                    triggered => {
-                        if (log-list.visible-width <= 0px || log-list.visible-height <= 0px) {
-                            root.stable-restore-ticks += 1;
-                            if (root.stable-restore-ticks >= 15) {
-                                root.restoring-position = false;
-                            }
-                            return;
-                        }
-
-                        let target = root.saved-position-known
-                            ? root.saved-at-end ? root.end-content-y : root.saved-content-y
-                            : root.default-scroll-to-end ? root.end-content-y : 0px;
-                        log-list.content-y = target;
-
-                        if (target == root.last-restore-target && log-list.content-y == target) {
-                            root.stable-restore-ticks += 1;
-                        } else {
-                            root.last-restore-target = target;
-                            root.stable-restore-ticks = 0;
-                        }
-
-                        if (root.stable-restore-ticks >= 3) {
-                            root.restoring-position = false;
-                            root.content-position-changed(log-list.content-y, root.at-end);
-                        }
-                    }
-                }
-
-                report-wrap-columns := Timer {
-                    interval: 100ms;
-
-                    triggered => {
-                        let character-width-px = character-measurement.preferred-width / 64px;
-                        if (character-width-px > 0) {
-                            let columns = max(
-                                20,
-                                floor(log-list.visible-width / 1px / character-width-px),
-                            );
-                            if (columns != root.reported-wrap-columns) {
-                                root.reported-wrap-columns = columns;
-                                root.wrap-columns-measured(root.reported-wrap-columns);
-                            }
-                        }
-                    }
-                }
-            }
-
-            if root.display-settings-open : TouchArea {
-                z: 5;
-                x: 0px;
-                y: 0px;
-                clicked => {
-                    root.display-settings-open = false;
-                }
-            }
-
-            if root.display-settings-open : Appear {
-                z: 10;
-                x: max(12px, parent.width - self.width - 12px);
-                y: 44px;
-                width: min(320px, parent.width - 24px);
-                height: display-settings-content.preferred-height;
-                border-radius: 7px;
-                border-width: 1px;
-                border-color: Theme.border-accent-muted;
-                background: Theme.surface-raised;
-                drop-shadow-blur: 12px;
-                drop-shadow-offset-y: 4px;
-                drop-shadow-color: Theme.shadow-strong;
-
-                TouchArea {}
-
-                display-settings-content := VerticalLayout {
-                    padding: 12px;
-                    spacing: 8px;
-
-                    CompactCheck {
-                        text: "Hide Haxe warnings";
-                        checked: root.hide-haxe-iteratee-log-lines;
-                        toggled(checked) => {
-                            root.set-hide-haxe-iteratee-log-lines(checked);
-                        }
-                    }
-
-                    Text {
-                        text: "DRH prints a Haxe iteratee FIXME thousands of times per session. Hidden here by default. The log file is unchanged; Open selected file still shows the raw output.";
-                        color: Theme.text-muted;
-                        font-size: Theme.text-size(12px);
-                        wrap: word-wrap;
-                    }
+                    wrap: word-wrap;
                 }
             }
         }
@@ -677,6 +681,7 @@ export component AppWindow inherits Window {
     in property <string> selected-mod-update-text;
     in property <bool> selected-mod-uninstall-visible: false;
     in property <bool> selected-mod-repository-enabled: false;
+    in property <[MenuEntry]> mod-menu-entries;
     in property <[VersionEntryView]> launcher-version-entries;
     in property <[MarkdownBlockView]> selected-version-changelog-blocks;
     in property <string> drh-version-list-label: "DRH releases";
@@ -826,6 +831,9 @@ export component AppWindow inherits Window {
     callback ensure-mods();
     callback select-mods-page(int);
     callback select-mod(int);
+    // Fills `mod-menu-entries` for the menu of the list's mod at that index.
+    callback fill-mod-menu(int);
+    callback mod-menu-chosen(int);
     callback mod-search-edited(string);
     callback mod-sort-selected(int);
     callback mods-hide-installed-toggled(bool);
@@ -852,6 +860,12 @@ export component AppWindow inherits Window {
     // is bound, as the mod lists' is. `lowest` is the content-y at the end.
     function keep-mod-list-scroll-in-bounds(lowest: length) {
         root.mod-list-scroll = min(0px, max(root.mod-list-scroll, lowest));
+    }
+
+    function open-mod-menu(index: int, x: length, y: length) {
+        root.info-tooltip-visible = false;
+        root.fill-mod-menu(index);
+        mod-menu.show(x, y);
     }
 
     function show-mod-tooltip(text: string, x: length, y: length) {
@@ -2416,6 +2430,9 @@ export component AppWindow inherits Window {
                                     clicked => {
                                         root.select-mod(index);
                                     }
+                                    menu-requested(x, y) => {
+                                        root.open-mod-menu(index, x, y);
+                                    }
                                     show-tooltip(text, x, y) => {
                                         root.show-mod-tooltip(text, x, y);
                                     }
@@ -2455,6 +2472,9 @@ export component AppWindow inherits Window {
                                     can-move-up: entry.can-move-up;
                                     can-move-down: entry.can-move-down;
                                     busy: root.mods-busy;
+                                    menu-requested(x, y) => {
+                                        root.open-mod-menu(index, x, y);
+                                    }
                                     show-tooltip(text, x, y) => {
                                         root.show-mod-tooltip(text, x, y);
                                     }
@@ -3265,6 +3285,15 @@ export component AppWindow inherits Window {
                     }
                 }
             }
+        }
+    }
+
+    mod-menu := ContextMenu {
+        x: 0px;
+        y: 0px;
+        entries: root.mod-menu-entries;
+        chosen(index) => {
+            root.mod-menu-chosen(index);
         }
     }
 

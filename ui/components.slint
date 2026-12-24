@@ -148,6 +148,8 @@ export component StepperButton inherits Rectangle {
     in property <image> icon;
     in property <bool> enabled: true;
     callback clicked();
+    // A right click over it, for the menu of what it is on.
+    callback menu-requested(length, length);
 
     width: 34px;
     height: 34px;
@@ -178,6 +180,11 @@ export component StepperButton inherits Rectangle {
         enabled: root.enabled;
         clicked => {
             root.clicked();
+        }
+        pointer-event(event) => {
+            if (event.button == PointerEventButton.right && event.kind == PointerEventKind.down) {
+                root.menu-requested(self.absolute-position.x + self.mouse-x, self.absolute-position.y + self.mouse-y);
+            }
         }
     }
 }
@@ -1404,6 +1411,8 @@ export component LaunchOptionToggle inherits Rectangle {
     property <length> label-right-padding: 12px;
     property <length> badge-width: root.in-game ? badge-measurement.preferred-width + 8px : 0px;
     callback toggled(bool);
+    // A right click over it, for the menu of what it is on.
+    callback menu-requested(length, length);
 
     height: 38px;
     min-width: max(112px, measurement.preferred-width + root.badge-width + root.label-left-padding + root.label-right-padding);
@@ -1473,6 +1482,11 @@ export component LaunchOptionToggle inherits Rectangle {
     touch := TouchArea {
         clicked => {
             root.toggled(!root.checked);
+        }
+        pointer-event(event) => {
+            if (event.button == PointerEventButton.right && event.kind == PointerEventKind.down) {
+                root.menu-requested(self.absolute-position.x + self.mouse-x, self.absolute-position.y + self.mouse-y);
+            }
         }
     }
 }
@@ -1699,6 +1713,130 @@ export component AppSelect inherits Rectangle {
     }
 }
 
+export struct MenuEntry {
+    text: string,
+    enabled: bool,
+    // Under a line, apart from the entries above it.
+    apart: bool,
+}
+
+// A menu at the pointer, in the look of AppSelect's, in place of the one a
+// ContextMenuArea shows in the system's look. `show` takes where in the
+// window; near an edge, the menu moves back inside it.
+export component ContextMenu inherits Rectangle {
+    in property <[MenuEntry]> entries;
+    callback chosen(int);
+    property <length> menu-x;
+    property <length> menu-y;
+    // The entry pointed at, or reached with the arrows.
+    property <int> current: -1;
+
+    width: 0px;
+    height: 0px;
+
+    public function show(x: length, y: length) {
+        root.current = -1;
+        root.menu-x = x - root.absolute-position.x;
+        root.menu-y = y - root.absolute-position.y;
+        menu.show();
+    }
+
+    function choose(index: int) {
+        if (index >= 0 && index < root.entries.length && root.entries[index].enabled) {
+            menu.close();
+            root.chosen(index);
+        }
+    }
+
+    menu := PopupWindow {
+        x: root.menu-x;
+        y: root.menu-y;
+        close-policy: close-on-click-outside;
+        forward-focus: keys;
+
+        Rectangle {
+            border-radius: 6px;
+            border-width: 1px;
+            border-color: Theme.border-accent-muted;
+            background: Theme.surface-raised;
+            drop-shadow-blur: 12px;
+            drop-shadow-offset-y: 4px;
+            drop-shadow-color: Theme.shadow-strong;
+
+            keys := FocusScope {
+                key-pressed(event) => {
+                    if (event.text == Key.UpArrow) {
+                        root.current = root.current <= 0 ? root.entries.length - 1 : root.current - 1;
+                        return accept;
+                    }
+                    if (event.text == Key.DownArrow) {
+                        root.current = root.current >= root.entries.length - 1 ? 0 : root.current + 1;
+                        return accept;
+                    }
+                    if (event.text == Key.Return || event.text == " ") {
+                        root.choose(root.current);
+                        return accept;
+                    }
+                    if (event.text == Key.Escape) {
+                        menu.close();
+                        return accept;
+                    }
+                    return reject;
+                }
+            }
+
+            VerticalLayout {
+                padding: 4px;
+
+                for entry[index] in root.entries: VerticalLayout {
+                    if entry.apart : Rectangle {
+                        height: 9px;
+
+                        Rectangle {
+                            x: 8px;
+                            width: parent.width - 16px;
+                            height: 1px;
+                            background: Theme.border-accent-muted;
+                        }
+                    }
+
+                    Rectangle {
+                        height: 30px;
+                        border-radius: 4px;
+                        background: index == root.current && entry.enabled ? Theme.surface-selected : transparent;
+                        animate background { duration: Theme.motion-fast; }
+
+                        HorizontalLayout {
+                            padding-left: 10px;
+                            padding-right: 22px;
+
+                            Text {
+                                text: entry.text;
+                                color: !entry.enabled ? Theme.text-disabled : index == root.current ? Theme.text-primary : Theme.text-body;
+                                font-size: Theme.text-size(13px);
+                                vertical-alignment: center;
+                            }
+                        }
+
+                        entry-touch := TouchArea {
+                            changed has-hover => {
+                                if (self.has-hover) {
+                                    root.current = index;
+                                } else if (root.current == index) {
+                                    root.current = -1;
+                                }
+                            }
+                            clicked => {
+                                root.choose(index);
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
 export component NumericTextField inherits Rectangle {
     in-out property <string> value;
 
@@ -1767,6 +1905,8 @@ export component ModTag inherits Rectangle {
     property <bool> hovering: touch.has-hover;
     callback show-tooltip(string, length, length);
     callback hide-tooltip();
+    // A right click over it, for the menu of what it is on.
+    callback menu-requested(length, length);
 
     property <bool> problem: root.tag.kind == ModTagKind.problem;
 
@@ -1812,7 +1952,13 @@ export component ModTag inherits Rectangle {
         }
     }
 
-    touch := TouchArea {}
+    touch := TouchArea {
+        pointer-event(event) => {
+            if (event.button == PointerEventButton.right && event.kind == PointerEventKind.down) {
+                root.menu-requested(self.absolute-position.x + self.mouse-x, self.absolute-position.y + self.mouse-y);
+            }
+        }
+    }
 }
 
 // Who made a mod: the author it names, then the GitHub account it is
@@ -1869,6 +2015,8 @@ component ModDownloads inherits Rectangle {
     property <bool> hovering: touch.has-hover;
     callback show-tooltip(string, length, length);
     callback hide-tooltip();
+    // A right click over it, for the menu of what it is on.
+    callback menu-requested(length, length);
 
     width: content.preferred-width;
 
@@ -1903,7 +2051,13 @@ component ModDownloads inherits Rectangle {
         }
     }
 
-    touch := TouchArea {}
+    touch := TouchArea {
+        pointer-event(event) => {
+            if (event.button == PointerEventButton.right && event.kind == PointerEventKind.down) {
+                root.menu-requested(self.absolute-position.x + self.mouse-x, self.absolute-position.y + self.mouse-y);
+            }
+        }
+    }
 }
 
 export component ModCard inherits Rectangle {
@@ -1921,6 +2075,8 @@ export component ModCard inherits Rectangle {
     // It joined the catalog since the user last had it listed.
     in property <bool> is-new;
     callback clicked();
+    // A right click, where it is in the window.
+    callback menu-requested(length, length);
     callback show-tooltip(string, length, length);
     callback hide-tooltip();
 
@@ -1934,6 +2090,11 @@ export component ModCard inherits Rectangle {
     touch := TouchArea {
         clicked => {
             root.clicked();
+        }
+        pointer-event(event) => {
+            if (event.button == PointerEventButton.right && event.kind == PointerEventKind.down) {
+                root.menu-requested(self.absolute-position.x + self.mouse-x, self.absolute-position.y + self.mouse-y);
+            }
         }
     }
 
@@ -1988,6 +2149,9 @@ export component ModCard inherits Rectangle {
                 hide-tooltip => {
                     root.hide-tooltip();
                 }
+                menu-requested(x, y) => {
+                    root.menu-requested(x, y);
+                }
             }
         }
 
@@ -2027,6 +2191,9 @@ export component ModCard inherits Rectangle {
                 hide-tooltip => {
                     root.hide-tooltip();
                 }
+                menu-requested(x, y) => {
+                    root.menu-requested(x, y);
+                }
             }
 
             for tag in root.tags: ModTag {
@@ -2036,6 +2203,9 @@ export component ModCard inherits Rectangle {
                 }
                 hide-tooltip => {
                     root.hide-tooltip();
+                }
+                menu-requested(x, y) => {
+                    root.menu-requested(x, y);
                 }
             }
 
@@ -2065,6 +2235,7 @@ export component ModRow inherits Rectangle {
     in property <bool> can-move-down;
     in property <bool> busy;
     callback clicked();
+    callback menu-requested(length, length);
     callback toggled();
     callback moved(int);
     callback show-tooltip(string, length, length);
@@ -2080,6 +2251,11 @@ export component ModRow inherits Rectangle {
     touch := TouchArea {
         clicked => {
             root.clicked();
+        }
+        pointer-event(event) => {
+            if (event.button == PointerEventButton.right && event.kind == PointerEventKind.down) {
+                root.menu-requested(self.absolute-position.x + self.mouse-x, self.absolute-position.y + self.mouse-y);
+            }
         }
     }
 
@@ -2121,6 +2297,9 @@ export component ModRow inherits Rectangle {
                     hide-tooltip => {
                         root.hide-tooltip();
                     }
+                    menu-requested(x, y) => {
+                        root.menu-requested(x, y);
+                    }
                 }
 
                 for tag in root.tags: ModTag {
@@ -2130,6 +2309,9 @@ export component ModRow inherits Rectangle {
                     }
                     hide-tooltip => {
                         root.hide-tooltip();
+                    }
+                    menu-requested(x, y) => {
+                        root.menu-requested(x, y);
                     }
                 }
 
@@ -2160,6 +2342,9 @@ export component ModRow inherits Rectangle {
                 clicked => {
                     root.moved(-1);
                 }
+                menu-requested(x, y) => {
+                    root.menu-requested(x, y);
+                }
             }
         }
 
@@ -2171,6 +2356,9 @@ export component ModRow inherits Rectangle {
                 enabled: root.can-move-down && !root.busy;
                 clicked => {
                     root.moved(1);
+                }
+                menu-requested(x, y) => {
+                    root.menu-requested(x, y);
                 }
             }
         }
@@ -2186,6 +2374,9 @@ export component ModRow inherits Rectangle {
                     if !root.busy {
                         root.toggled();
                     }
+                }
+                menu-requested(x, y) => {
+                    root.menu-requested(x, y);
                 }
             }
         }

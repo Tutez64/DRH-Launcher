@@ -4,10 +4,11 @@ In each section, what matters to the most players comes first. What only people 
 
 ### Added
 
-- 
+- A right click on a mod, in Installed or Catalog, offers what its page does: install, enable or disable, update, uninstall, open its repository or its folder.
 
 ### Improved
 
+- The log viewer's right-click menu has the launcher's own look, in place of the system's.
 - The Mods page opens faster the first time, 28 ms in place of 76 in a measure: its symbols (⚠, the load order's arrows, a banner's ✕) are drawn by the launcher rather than looked up in the system's fonts, which also makes them look the same on every system.
 
 ### Fixed

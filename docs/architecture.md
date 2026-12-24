@@ -183,6 +183,8 @@ Text uses `Theme.text-font`, Outfit, set as the window's `default-font-family` a
 
 Titles use `Theme.title-font`, Wendy One, bundled as `assets/fonts/WendyOne-Regular.ttf` under the SIL Open Font License (`assets/fonts/LICENSE-WendyOne.txt`): the launcher's name, Home's status and its main button, the titles of cards and of dialogs. Home's status and main button are set in capitals (`to-uppercase()`), as the game sets its titles; the longer titles elsewhere stay as written. The game's title lettering, Fat Rhino PB, belongs to Pink Broccoli Types and is not shipped; Wendy One was chosen for being closest to its spirit, heavy, round and a little irregular. It has one weight, so a title sets no `font-weight`.
 
+A menu on a right click is the launcher's own `ContextMenu`, in the look of its lists (`AppSelect`), for the mods as for the log viewer: Slint's `ContextMenuArea` shows it in the system's look and font. It takes the arrows, Enter and Escape, and stays inside the window.
+
 The launcher's own symbols are drawn, not written: `ui/icons/warning.svg` for ⚠ (a problem label, the Mods badge, an error banner), `close.svg` for ✕, `triangle-up.svg` and `triangle-down.svg` for the load order's ▲ and ▼, recolored by `colorize` like the sidebar's icons. Outfit has none of these, and a character the font of its text lacks has Slint ask fontconfig for a font that has it, even one the launcher bundles (Hack has ▲ and ▼, and they cost the same): the first such search of a session took about 50 ms, measured on Linux with the real caches, which the first opening of Mods paid (76 ms in place of 28). Drawn, they also look the same on every system, where the fallback font varied, and could be a color emoji. A new symbol in a label or button should be an icon too; text from mods, such as an emoji in a description, still goes through the system's fallback, which nothing avoids.
 
 Motion is short and ends: `Theme.motion-fast` is how long a color takes to follow the pointer, `Theme.motion-medium` how long what moves or appears takes to settle (the sidebar's marker, and the `Appear` component that pages, menus and dialogs shown by an `if` fade in with). Nothing is animated while the launcher is idle, since a running animation redraws the window at each frame, which the software renderer of old machines pays for: the only one that loops is the bar of an operation whose length is not known, for as long as that operation runs.
@@ -920,6 +922,12 @@ store.
   repository is read with the page's own fetch, as before, and its update
   shows in the badge from then on. Neither do they resolve the
   dependencies again, which only the page does
+- a right click on a mod's card or row opens a menu of its page's actions,
+  from the same `actions(...)`, made when it opens. It keeps the mod it was
+  opened on (`Page.menu`), not its place in the list, which may change
+  meanwhile, and runs what its page's button does, with the same
+  confirmations. The labels and buttons over the card or row take the
+  pointer, so each passes a right click on (`menu-requested`)
 - open the mods folder. **More mods** links to Discord to share a mod
   idea and to the game repository's `docs/making-a-mod.md`, then, set
   apart, installs from a local zip or from a GitHub repository link. A mod installed either
