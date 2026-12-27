@@ -5,6 +5,7 @@ use serde::Deserialize;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use crate::error_chain::with_sources;
+use crate::http_client::client_builder;
 use crate::paths;
 use crate::platform::Platform;
 use crate::preview;
@@ -335,8 +336,7 @@ fn fetch_api_release_by_tag(
 }
 
 fn github_client() -> Result<Client, String> {
-    Client::builder()
-        .timeout(Duration::from_secs(15))
+    client_builder(Duration::from_secs(15))
         .build()
         .map_err(|error| format!("Could not create GitHub client: {}", with_sources(&error)))
 }

@@ -18,6 +18,7 @@ mod github_releases;
 mod home_art;
 mod home_notices;
 mod home_view;
+mod http_client;
 mod install_metadata;
 mod install_state;
 mod installer;

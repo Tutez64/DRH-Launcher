@@ -12,7 +12,7 @@ In each section, what matters to the most players comes first. What only people 
 
 ### Fixed
 
-- 
+- Checking for DRH updates, and downloading DRH or mods, no longer fails with "operation timed out" when one of the addresses of GitHub's file server does not answer from your network: the launcher moves on to the next one, as browsers do.
 
 ### For modders
 

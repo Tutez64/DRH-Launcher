@@ -1,11 +1,11 @@
 use std::sync::Mutex;
 use std::time::Duration;
 
-use reqwest::blocking::Client;
 use reqwest::header::USER_AGENT;
 use serde::Deserialize;
 
 use crate::error_chain::with_sources;
+use crate::http_client::client_builder;
 use crate::steam_buildid::STEAM_APP_ID;
 
 const HTTP_USER_AGENT: &str = "DRH-Launcher";
@@ -37,8 +37,7 @@ pub fn players_detail_text(count: u32) -> String {
 }
 
 pub fn fetch_player_count() -> Result<u32, String> {
-    let client = Client::builder()
-        .timeout(Duration::from_secs(15))
+    let client = client_builder(Duration::from_secs(15))
         .build()
         .map_err(|error| {
             format!(

@@ -1,11 +1,11 @@
 use std::sync::Mutex;
 use std::time::Duration;
 
-use reqwest::blocking::Client;
 use reqwest::header::USER_AGENT;
 
 use crate::config::LauncherConfig;
 use crate::error_chain::with_sources;
+use crate::http_client::client_builder;
 use crate::install_metadata::InstalledState;
 
 pub const STEAM_APP_ID: u32 = 3053950;
@@ -93,8 +93,7 @@ pub fn official_update_text(
 }
 
 pub fn fetch_official_public_buildid() -> Result<u64, String> {
-    let client = Client::builder()
-        .timeout(Duration::from_secs(15))
+    let client = client_builder(Duration::from_secs(15))
         .build()
         .map_err(|error| {
             format!(

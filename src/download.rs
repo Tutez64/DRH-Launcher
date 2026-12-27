@@ -1,4 +1,3 @@
-use reqwest::blocking::Client;
 use reqwest::header::USER_AGENT;
 use sha2::{Digest, Sha256};
 use std::fs::{self, File};
@@ -9,6 +8,7 @@ use std::time::Duration;
 use crate::atomic_file;
 use crate::error_chain::with_sources;
 use crate::github_releases::ReleaseAsset;
+use crate::http_client::client_builder;
 use crate::paths;
 use crate::release_manifest::validate_sha256;
 
@@ -61,8 +61,7 @@ pub fn download_and_verify_with_progress(
     // In reqwest's blocking client this timeout is applied per `read` call and reset
     // after each chunk, so it acts as a stall timeout rather than a total deadline:
     // large archives download fine as long as data keeps flowing.
-    let client = Client::builder()
-        .timeout(Duration::from_secs(60))
+    let client = client_builder(Duration::from_secs(60))
         .build()
         .map_err(|error| format!("Could not create download client: {}", with_sources(&error)))?;
 

@@ -14,6 +14,7 @@ use super::manifest::{MAX_AUTHOR_CHARS, MAX_DESCRIPTION_CHARS, MAX_NAME_CHARS, s
 use super::version::Version;
 
 use crate::error_chain::with_sources;
+use crate::http_client::client_builder;
 
 const DEFAULT_INDEX_URL: &str = "https://tutez64.github.io/DRH-Mods-Index/index.json";
 
@@ -223,8 +224,7 @@ fn fetch_text() -> Result<String, String> {
 }
 
 pub fn http_client() -> Result<Client, String> {
-    Client::builder()
-        .timeout(Duration::from_secs(60))
+    client_builder(Duration::from_secs(60))
         .build()
         .map_err(|error| format!("Could not create HTTP client: {}", with_sources(&error)))
 }
